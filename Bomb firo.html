@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>تحدي التفاح - واجهة المربعات</title>
+<style>
+  :root {
+    --gold: #ffd700;
+    --cols: 5;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+    user-select: none;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 10px 8px;
+    min-height: 100vh;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    background: #020104;
+    color: #fff;
+    overflow: hidden;
+  }
+
+  #bg-scenes-canvas,
+  #beams-canvas,
+  #screensaver-3d-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+  }
+
+  #bg-scenes-canvas { z-index: 0; }
+  #beams-canvas { z-index: 1; }
+  #screensaver-3d-canvas {
+    z-index: 25;
+    opacity: 0;
+    transition: opacity 0.85s ease;
+  }
+  #screensaver-3d-canvas.active {
+    opacity: 1;
+  }
+
+  /* طبقة الفلاش الأحمر الشفاف لكامل الشاشة عند البوم */
+  #boom-flash-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at center, rgba(255, 25, 25, 0.72) 0%, rgba(220, 0, 0, 0.55) 55%, rgba(160, 0, 0, 0.78) 100%);
+  }
+
+  #boom-flash-overlay.flash-active {
+    animation: boomScreenFlash 0.95s ease-out forwards;
+  }
+
+  @keyframes boomScreenFlash {
+    0%   { opacity: 0; }
+    10%  { opacity: 1; }
+    25%  { opacity: 0.45; }
+    40%  { opacity: 0.92; }
+    65%  { opacity: 0.35; }
+    100% { opacity: 0; }
+  }
+
+  body.screensaver-active .main-stage,
+  body.screensaver-active .settings-overlay {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.95);
+  }
+
+  /* مربعات النافذة الرئيسية شفافة تماماً مع إطار ذهبي */
+  .game-tile {
+    background: transparent !important;
+    border: 1.5px solid rgba(255, 240, 170, 0.92);
+    border-radius: 6px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55), inset 0 0 10px rgba(255, 215, 0, 0.08);
+    color: #fff;
+  }
+
+  /* شاشة الإعدادات الرئيسية: مربعات شفافة فوق الخلفية مباشرة */
+  .settings-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: transparent;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .settings-overlay.open-drawer {
+    display: flex;
+  }
+
+  .setup-tiles-wrapper {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    background: transparent;
+  }
+
+  /* سطر العدد + مربع عدد الفرق */
+  .count-inline-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .count-label-tile {
+    height: 52px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 900;
+    color: #ffe066;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  }
+
+  .count-select-tile {
+    width: 78px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .count-select-tile select,
+  .option-tile select {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border: none;
+    color: #ffd700;
+    font-size: 22px;
+    font-weight: 900;
+    text-align: center;
+    text-align-last: center;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    cursor: pointer;
+  }
+
+  .count-select-tile select option,
+  .option-tile select option {
+    background: #0b061a;
+    color: #ffd700;
+  }
+
+  /* مربعات أسماء الفرق الفارغة الشفافة */
+  .team-inputs-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .team-input-tile {
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+  }
+
+  .team-input {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 20px;
+    font-weight: 900;
+    text-align: center;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    user-select: text;
+  }
+
+  /* سطر المربعات والتفاحات (العدد + 🍎) */
+  .options-tiles-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .option-tile {
+    height: 54px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .apple-icon {
+    font-size: 24px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .start-tile-btn {
+    width: 100%;
+    height: 56px;
+    background: rgba(255, 215, 0, 0.16);
+    border: 1.5px solid #ffe066;
+    border-radius: 6px;
+    color: #ffe066;
+    font-size: 24px;
+    font-weight: 900;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), inset 0 0 12px rgba(255, 215, 0, 0.18);
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+
+  .start-tile-btn:hover {
+    background: rgba(255, 215, 0, 0.26);
+  }
+
+  .start-tile-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* مرحلة اللعب */
+  .main-stage {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 780px;
+    height: calc(100vh - 20px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+
+  .main-stage.hidden-stage {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* السطر العلوي: ع - س - ت - السكور المؤقت المكبر - نقطتان صفراء */
+  .top-hud-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .bomb-balls {
+    position: absolute;
+    left: 2px;
+    top: -6px;
+    display: flex;
+    gap: 4px;
+    z-index: 5;
+  }
+
+  .ball {
+    width: 8px;
+    height: 8px;
+    background: #ff2a2a;
+    border-radius: 50%;
+    box-shadow: 0 0 6px #ff2a2a;
+  }
+
+  .hud-btn {
+    width: 48px;
+    height: 54px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #1d113d, #0b061a);
+    border: 1.5px solid rgba(255, 240, 170, 0.92);
+    color: #ffe066;
+    font-size: 22px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.95);
+    transition: transform 0.15s ease, border-color 0.2s ease;
+    flex-shrink: 0;
+  }
+
+  .hud-btn:hover {
+    border-color: #fff;
+  }
+
+  .hud-btn:active {
+    transform: scale(0.94);
+  }
+
+  .temp-score-box {
+    min-width: 104px;
+    height: 58px;
+    padding: 0 16px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, #1d113d, #0b061a);
+    border: 2px solid rgba(255, 240, 170, 0.98);
+    color: #fff;
+    font-size: 38px;
+    font-weight: 900;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-shadow: 0 2px 10px rgba(255, 215, 0, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.95);
+    flex-shrink: 0;
+  }
+
+  .yellow-colon {
+    color: #ffd700;
+    font-size: 32px;
+    font-weight: 900;
+    line-height: 1;
+    padding: 0 2px;
+    text-shadow: 0 0 10px rgba(255, 215, 0, 0.75);
+    flex-shrink: 0;
+  }
+
+  /* دوائر السكورات المكبرة في سطر واحد */
+  .teams-circles-row {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .team-circle {
+    width: clamp(84px, 21vw, 126px);
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #1d113d, #0b061a);
+    border: 2px solid rgba(255, 240, 170, 0.88);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    flex-shrink: 0;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  }
+
+  .team-circle.active {
+    border-color: #00ff88;
+    box-shadow: 0 0 24px rgba(0, 255, 136, 0.75), inset 0 0 12px rgba(0, 255, 136, 0.24);
+    background: linear-gradient(145deg, #122b24, #071410);
+    transform: scale(1.06);
+  }
+
+  .t-name {
+    background: transparent;
+    border: none;
+    color: #ffd700;
+    text-align: center;
+    width: 100%;
+    font-weight: 900;
+    font-size: clamp(14px, 3.2vw, 19px);
+    line-height: 1.15;
+    padding: 0;
+    user-select: text;
+  }
+
+  .t-score {
+    background: transparent;
+    border: none;
+    color: #fff;
+    text-align: center;
+    width: 100%;
+    font-weight: 900;
+    font-size: clamp(28px, 6.4vw, 44px);
+    line-height: 1.1;
+    padding: 0;
+    user-select: text;
+  }
+
+  /* المربعات المصغرة مع فراغات أوسع وأرقام كبيرة بالداخل */
+  .game-area {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 2px 14px 6px 14px;
+  }
+
+  .grid-container {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 440px;
+    align-content: center;
+  }
+
+  .square {
+    aspect-ratio: 1 / 1;
+    width: 84%;
+    justify-self: center;
+    background: linear-gradient(145deg, #1d113d, #0b061a);
+    border-radius: 6px;
+    border: 1.5px solid rgba(255, 240, 170, 0.92);
+    position: relative;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    transition: transform 0.55s cubic-bezier(0.25, 0.1, 0.25, 1), border-color 0.2s ease;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.95);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .square:hover:not(.open) {
+    border-color: #fff;
+  }
+
+  .outer-num {
+    color: #fff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 1);
+    font-size: clamp(22px, 4.8vw, 34px);
+    font-weight: 900;
+    line-height: 1;
+    z-index: 2;
+  }
+
+  .inner-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(22px, 5vw, 36px);
+    font-weight: 900;
+    line-height: 1;
+    transform: rotateY(180deg);
+    backface-visibility: hidden;
+    border-radius: 6px;
+    color: #fff;
+  }
+
+  .square.open .outer-num {
+    display: none;
+  }
+
+  .square.open {
+    transform: rotateY(180deg);
+  }
+
+  .bg-white-special {
+    background: #fff8dc !important;
+    color: #1a1000 !important;
+  }
+
+  .bg-red { background: linear-gradient(145deg, #991b1b, #450a0a); }
+  .bg-green { background: linear-gradient(145deg, #166534, #052e16); }
+  .bg-blue { background: linear-gradient(145deg, #1e40af, #172554); }
+  .bg-yellow { background: linear-gradient(145deg, #ca8a04, #422006); }
+  .bg-purple { background: linear-gradient(145deg, #6b21a8, #2e1065); }
+
+  .square.shatter {
+    animation: shatterAnim 0.8s forwards;
+    pointer-events: none;
+  }
+
+  @keyframes shatterAnim {
+    0% { transform: rotateY(180deg) scale(1); opacity: 1; }
+    100% { transform: rotateY(180deg) scale(0) rotate(20deg); opacity: 0; }
+  }
+
+  .shake {
+    animation: shakeAnim 0.85s cubic-bezier(.36,.07,.19,.97) both;
+  }
+
+  @keyframes shakeAnim {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    10%, 90% { transform: translate3d(-7px, -3px, 0); }
+    20%, 80% { transform: translate3d(8px, 4px, 0); }
+    30%, 50%, 70% { transform: translate3d(-10px, 3px, 0); }
+    40%, 60% { transform: translate3d(10px, -4px, 0); }
+  }
+</style>
+</head>
+<body onclick="initAudio(); startBgMusic(); tryFS(); resetScreensaverIdleTimer();">
+
+<audio id="bg-music" src="music.mp3" loop preload="auto"></audio>
+<audio id="card-open-sound" src="332.wav" preload="auto"></audio>
+
+<datalist id="namesList"></datalist>
+
+<canvas id="bg-scenes-canvas"></canvas>
+<canvas id="beams-canvas"></canvas>
+<canvas id="screensaver-3d-canvas"></canvas>
+<div id="boom-flash-overlay"></div>
+
+<!-- النافذة الرئيسية: مربعات شفافة بنفس ديزاين مربعات اللعبة فوق الخلفية مباشرة -->
+<div class="settings-overlay open-drawer" id="settingsModal">
+  <div class="setup-tiles-wrapper">
+    <div class="count-inline-row">
+      <div class="game-tile count-label-tile">العدد</div>
+      <div class="game-tile count-select-tile">
+        <select id="teamCountSel" onchange="generateInputs()">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="teamArea" class="team-inputs-grid"></div>
+
+    <div class="options-tiles-row">
+      <div class="game-tile option-tile">
+        <select id="gridSizeSel" onchange="onGridSizeChange()">
+          <option value="25">25</option>
+          <option value="40" selected>40</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+
+      <div class="game-tile option-tile">
+        <select id="bombCountSel">
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+        <span class="apple-icon">🍎</span>
+      </div>
+    </div>
+
+    <button type="button" onclick="startNewGame()" class="start-tile-btn">ابدأ</button>
+  </div>
+</div>
+
+<!-- لوحة اللعب -->
+<div class="main-stage hidden-stage" id="mainStage">
+  <div class="top-hud-row" id="p1">
+    <div class="bomb-balls" id="bombBallsContainer"></div>
+
+    <div class="hud-btn" onclick="openSettings()">ع</div>
+    <div class="hud-btn" onclick="nextTurn()">س</div>
+    <div class="hud-btn" onclick="undoSquare()">ت</div>
+    <div class="temp-score-box" id="currentSum">0</div>
+    <span class="yellow-colon">:</span>
+  </div>
+
+  <div class="teams-circles-row" id="teamsList"></div>
+
+  <div class="game-area" id="p2">
+    <div class="grid-container" id="gameGrid"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+   const fullStandardNumericPool = [];
+   const colorsList = ['bg-red', 'bg-green', 'bg-blue', 'bg-yellow', 'bg-purple'];
+   
+   for(let val = 9; val >= 1; val--) {
+       colorsList.forEach(col => {
+           fullStandardNumericPool.push({t: 'n', v: val, c: col});
+       });
+   }
+
+  let currentTurnHistory = [];  
+  let lastTurnScore = 0;  
+  let gameHistory = [];  
+  let openedCount = 0; 
+  let teams = [], currentTeamIdx = 0, turnPicks = [], isProcessing = false, audioCtx, cycleInterval, ballsCount = 2;
+  let musicStarted = false;
+
+  const SCREENSAVER_IDLE_MS = 18000;
+  let isScreensaverOn = false;
+  let screensaverIdleTimer = null;
+
+function startBgMusic() {
+    if (musicStarted) return;
+    const bgMusic = document.getElementById('bg-music');
+    if (bgMusic) {
+        bgMusic.volume = 0.25;
+        bgMusic.play().then(() => {
+            musicStarted = true;
+        }).catch(() => {});
+    }
+}
+
+function playOpenTileSound() {
+    const openAudio = document.getElementById('card-open-sound');
+    if (openAudio) {
+        openAudio.currentTime = 0;
+        openAudio.volume = 0.85;
+        openAudio.play().catch(() => {});
+    }
+}
+
+function saveNamesToStorage() {
+    const names = teams.map(t => t.name).filter(n => n && n.trim() !== '');
+    let savedNames = JSON.parse(localStorage.getItem('savedNames') || '[]');
+    names.forEach(name => { if (!savedNames.includes(name)) savedNames.push(name); });
+    localStorage.setItem('savedNames', JSON.stringify(savedNames));
+    updateDataList();
+}
+
+function updateDataList() {
+    const savedNames = JSON.parse(localStorage.getItem('savedNames') || '[]');
+    const list = document.getElementById('namesList');
+    if(list) list.innerHTML = savedNames.map(n => `<option value="${n}">`).join('');
+}
+
+window.onload = function() {
+    updateDataList();
+    onGridSizeChange();
+    generateInputs();
+    initOrbFieldScreensaver();
+    resetScreensaverIdleTimer();
+};
+
+function onGridSizeChange() {
+    const gridSize = document.getElementById('gridSizeSel').value;
+    const bombSel = document.getElementById('bombCountSel');
+    if (gridSize === "25") {
+        bombSel.value = "1";
+    } else if (gridSize === "40") {
+        bombSel.value = "2";
+    } else if (gridSize === "50") {
+        bombSel.value = "3";
+    }
+}
+
+function updateSum() { 
+    let total = 0; 
+    turnPicks.forEach((p) => { 
+        if (p.t === 'n') {
+            total += p.v; 
+        } else if (p.t === 'x') {
+            if (total > 0) {
+                total *= p.v;
+            }
+        }
+    }); 
+    
+    const sumDisplay = document.getElementById('currentSum');
+    if (sumDisplay) {
+        sumDisplay.innerText = total;
+    }
+}
+
+function generateInputs() {
+    const count = Math.min(5, parseInt(document.getElementById('teamCountSel').value, 10) || 2);
+    const area = document.getElementById('teamArea');
+    area.innerHTML = ''; 
+    
+    for(let i = 1; i <= count; i++) {
+        let box = document.createElement('div');
+        box.className = 'game-tile team-input-tile';
+
+        let input = document.createElement('input');
+        input.type = 'text';
+        input.id = `t${i}`;
+        input.className = 'team-input';
+        input.value = ''; 
+        input.setAttribute('list', 'namesList'); 
+        input.onclick = function(e) { e.stopPropagation(); this.select(); };
+
+        box.appendChild(input);
+        area.appendChild(box);
+    }
+}
+
+function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+function tryFS() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); }
+
+function startNewGame() {
+    startBgMusic();
+    const grid = document.getElementById('gameGrid');
+    grid.innerHTML = ''; 
+    grid.style.display = 'none'; 
+    grid.offsetHeight; 
+    grid.style.display = 'grid'; 
+
+    currentTurnHistory = [];
+    turnPicks = [];
+    isProcessing = false;
+    currentTeamIdx = 0; 
+    ballsCount = parseInt(document.getElementById('bombCountSel').value) || 2;
+
+    const names = []; 
+    let teamCount = Math.min(5, parseInt(document.getElementById('teamCountSel').value, 10) || 2);
+    for(let i=1; i<=teamCount; i++) {
+        let val = document.getElementById(`t${i}`) ? document.getElementById(`t${i}`).value : "";
+        names.push(val); 
+    }
+    teams = names.map((name, i) => ({id: i, score: 0, name: name})); 
+
+    const ballsContainer = document.getElementById('bombBallsContainer');
+    ballsContainer.innerHTML = '';
+    for(let i = 1; i <= ballsCount; i++) {
+        let bDiv = document.createElement('div');
+        bDiv.className = 'ball';
+        bDiv.id = 'ball' + i;
+        ballsContainer.appendChild(bDiv);
+    }
+
+    setupGrid(parseInt(document.getElementById('gridSizeSel').value) || 40, ballsCount); 
+
+    document.getElementById('settingsModal').classList.remove('open-drawer');
+    document.getElementById('mainStage').classList.remove('hidden-stage');
+    saveNamesToStorage();
+    renderTeams(); 
+    updateSum();
+    resetScreensaverIdleTimer();
+}
+
+function renderTeams() { 
+    const container = document.getElementById('teamsList'); 
+    container.innerHTML = teams.map((t, i) => `
+    <div class="team-circle ${i === currentTeamIdx ? 'active' : ''}" id="box-${i}">
+        <input class="t-name" value="${t.name}" onchange="teams[${i}].name = this.value; saveNamesToStorage();">
+        <input class="t-score" value="${t.score}" onchange="teams[${i}].score = parseInt(this.value) || 0">
+    </div>`).join(''); 
+}
+
+function setupGrid(total, bombs) {
+    const grid = document.getElementById('gameGrid');
+    grid.innerHTML = '';
+    isProcessing = false; 
+    turnPicks = []; 
+    currentTurnHistory = [];
+    
+    let cols = 5;
+    let rows = total / cols;
+    document.documentElement.style.setProperty('--cols', cols);
+
+    let specialItems = [];
+    for(let i = 0; i < bombs; i++) specialItems.push({t: 'b', v: 0, c: 'bg-white-special'});
+    for(let i = 0; i < 3; i++) specialItems.push({t: 'x', v: 2, c: 'bg-white-special'});
+    for(let i = 0; i < (total > 25 ? 2 : 1); i++) specialItems.push({t: 'x', v: 3, c: 'bg-white-special'});
+
+    let availablePool = [...fullStandardNumericPool];
+    shuffleArray(availablePool);
+
+    let selectedNumerics = [];
+    while(selectedNumerics.length < (total - specialItems.length) && availablePool.length > 0) {
+        selectedNumerics.push(availablePool.pop());
+    }
+
+    let allItems = [...selectedNumerics, ...specialItems];
+    shuffleArray(allItems);
+
+    let gridMatrix = Array(rows).fill(null).map(() => Array(cols).fill(null));
+    
+    allItems.forEach(item => {
+        let placed = false;
+        let attempts = 0;
+        while(!placed && attempts < 100) {
+            let r = Math.floor(Math.random() * rows);
+            let c = Math.floor(Math.random() * cols);
+            if(gridMatrix[r][c] === null) {
+                let hasNeighborConflict = false;
+                if(item.t === 'n') {
+                    for(let dr = -1; dr <= 1; dr++) {
+                        for(let dc = -1; dc <= 1; dc++) {
+                            let nr = r + dr, nc = c + dc;
+                            if(nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                                let neighbor = gridMatrix[nr][nc];
+                                if(neighbor && neighbor.t === 'n' && (neighbor.c === item.c || neighbor.v === item.v)) {
+                                    hasNeighborConflict = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                if(!hasNeighborConflict || attempts > 50) {
+                    gridMatrix[r][c] = item;
+                    placed = true;
+                }
+            }
+            attempts++;
+        }
+    });
+
+    let pool = [];
+    gridMatrix.forEach(row => row.forEach(cell => {
+        if(cell) pool.push(cell);
+        else pool.push(availablePool.pop() || {t: 'n', v: 1, c: 'bg-red'});
+    }));
+
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+
+    pool.forEach((d, i) => {
+        const sq = document.createElement('div');
+        sq.className = 'square';
+        sq.id = 'sq-' + i;
+        sq.innerHTML = `<span class="outer-num">${i+1}</span><div class="inner-face ${d.c}">${(d.t==='b'?'🍎':(d.t==='x'?'x'+d.v:d.v))}</div>`;
+        
+        sq.onclick = () => {
+            if(isProcessing || sq.classList.contains('open')) return;
+            playOpenTileSound();
+            sq.classList.add('open');
+            currentTurnHistory.push({ id: sq.id, data: d, teamIdx: currentTeamIdx, scoreBefore: teams[currentTeamIdx].score });
+            
+            if(d.t === 'b') { 
+                isProcessing = true; 
+                setTimeout(() => triggerExplosion(), 400); 
+            } else if(turnPicks.some(p => (p.c === d.c && p.t === 'n' && d.t === 'n') || (p.v === d.v && p.t === 'n' && d.t === 'n'))) {
+                isProcessing = true; 
+                turnPicks = []; 
+                setTimeout(resetTurn, 1000);
+            } else { 
+                turnPicks.push(d); 
+                updateSum(); 
+            }
+        };
+        grid.appendChild(sq);
+    });
+}  
+
+function undoSquare() {
+    if (currentTurnHistory.length === 0) return;
+
+    let lastMove = currentTurnHistory.pop();
+    let sq = document.getElementById(lastMove.id);
+
+    if (sq) {
+        sq.classList.remove('open', 'shatter');
+        sq.style.opacity = '1';
+    }
+
+    teams[lastMove.teamIdx].score = lastMove.scoreBefore;
+    currentTeamIdx = lastMove.teamIdx;
+
+    if (turnPicks.length > 0) {
+        turnPicks.pop();
+    }
+
+    updateSum();
+    renderTeams();
+}
+
+function resetTurn() { 
+    document.querySelectorAll('.square.open').forEach(el => { el.classList.add('shatter'); el.classList.remove('open'); }); 
+    turnPicks = []; 
+    currentTeamIdx = (currentTeamIdx + 1) % teams.length; 
+    updateSum(); 
+    setTimeout(() => { isProcessing = false; renderTeams(); }, 800); 
+}
+
+function triggerExplosion() { 
+    if(ballsCount > 0) { 
+        const targetBall = document.getElementById('ball' + ballsCount);
+        if (targetBall) {
+            targetBall.style.display = 'none'; 
+        }
+        ballsCount--; 
+    } 
+    playExplosionSound(); 
+
+    document.body.classList.remove('shake');
+    void document.body.offsetWidth;
+    document.body.classList.add('shake');
+
+    const flashEl = document.getElementById('boom-flash-overlay');
+    if (flashEl) {
+        flashEl.classList.remove('flash-active');
+        void flashEl.offsetWidth;
+        flashEl.classList.add('flash-active');
+    }
+
+    const box = document.getElementById(`box-${currentTeamIdx}`); 
+    if (box) box.style.background = "#7f1d1d"; 
+    setTimeout(() => { 
+        teams[currentTeamIdx].score = 0; 
+        turnPicks = []; 
+        updateSum(); 
+        if (box) box.style.background = ""; 
+        document.body.classList.remove('shake');
+        if (flashEl) flashEl.classList.remove('flash-active');
+        resetTurn(); 
+    }, 1000); 
+}
+
+function playExplosionSound() { 
+    if (!audioCtx) return; 
+    const osc = audioCtx.createOscillator(); 
+    const gain = audioCtx.createGain(); 
+    osc.type = 'sawtooth'; 
+    osc.frequency.setValueAtTime(150, audioCtx.currentTime); 
+    gain.gain.setValueAtTime(0.5, audioCtx.currentTime); 
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5); 
+    osc.connect(gain); 
+    gain.connect(audioCtx.destination); 
+    osc.start(); 
+    osc.stop(audioCtx.currentTime + 0.5); 
+}
+
+function openSettings() {
+    document.getElementById('mainStage').classList.add('hidden-stage');
+    document.getElementById('settingsModal').classList.add('open-drawer');
+}
+
+function shuffleArray(array) {
+    const randomBuffer = new Uint32Array(1);
+    for (let i = array.length - 1; i > 0; i--) {
+        window.crypto.getRandomValues(randomBuffer);
+        let randomFraction = randomBuffer[0] / (0xffffffff + 1);
+        const j = Math.floor(randomFraction * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+}
+
+function nextTurn() {
+    if (isProcessing || turnPicks.length === 0) return;
+
+    let totalScore = 0;
+    turnPicks.forEach((p, index) => {
+        if (p.t === 'n') totalScore += p.v;
+        else if (p.t === 'x' && index > 0) totalScore *= p.v;
+    });
+
+    teams[currentTeamIdx].score += totalScore;
+    isProcessing = true; 
+    resetTurn(); 
+}
+
+// ==========================================
+// الخلفية والحزم الضوئية + سكرين سيفر الكرات حسب الحجم
+// ==========================================
+const bgScenesCanvas = document.getElementById('bg-scenes-canvas');
+const bgScenesCtx = bgScenesCanvas.getContext('2d');
+const beamsCanvas = document.getElementById('beams-canvas');
+const beamsCtx = beamsCanvas.getContext('2d');
+
+let ssRenderer = null, ssScene = null, ssCamera = null;
+let fieldOrbs = [];
+let lastOrbTime = 0;
+
+function resizeAllCanvases() {
+    bgScenesCanvas.width = window.innerWidth;
+    bgScenesCanvas.height = window.innerHeight;
+    beamsCanvas.width = window.innerWidth;
+    beamsCanvas.height = window.innerHeight;
+
+    if (ssRenderer && ssCamera) {
+        ssCamera.aspect = window.innerWidth / window.innerHeight;
+        ssCamera.updateProjectionMatrix();
+        ssRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
+}
+window.addEventListener('resize', resizeAllCanvases);
+resizeAllCanvases();
+
+function createBallLabelTexture(labelText, bgTop, bgBottom, ringColor) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const cctx = c.getContext('2d');
+
+    const grad = cctx.createLinearGradient(0, 0, 0, c.height);
+    grad.addColorStop(0, bgTop);
+    grad.addColorStop(1, bgBottom);
+    cctx.fillStyle = grad;
+    cctx.fillRect(0, 0, c.width, c.height);
+
+    cctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    cctx.fillRect(0, 52, c.width, 24);
+
+    cctx.beginPath();
+    cctx.ellipse(128, 64, 46, 36, 0, 0, Math.PI * 2);
+    cctx.fillStyle = '#f8fafc';
+    cctx.fill();
+    cctx.lineWidth = 3;
+    cctx.strokeStyle = ringColor;
+    cctx.stroke();
+
+    cctx.fillStyle = '#0f172a';
+    cctx.font = '900 30px Segoe UI, Tahoma, sans-serif';
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    cctx.fillText(String(labelText), 128, 66);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.offset.x = 0.25;
+    tex.wrapS = THREE.RepeatWrapping;
+    return tex;
+}
+
+function initOrbFieldScreensaver() {
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (!ssCanvas || typeof THREE === 'undefined') return;
+
+    ssRenderer = new THREE.WebGLRenderer({ canvas: ssCanvas, alpha: true, antialias: true });
+    ssRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    ssRenderer.setSize(window.innerWidth, window.innerHeight);
+
+    ssScene = new THREE.Scene();
+    ssCamera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 120);
+    ssCamera.position.set(0, 0, 14);
+
+    const light1 = new THREE.PointLight(0xffffff, 2.6, 45);
+    light1.position.set(0, 1, -8);
+    ssScene.add(light1);
+
+    const light2 = new THREE.DirectionalLight(0xfff5db, 1.3);
+    light2.position.set(4, 4, 10);
+    ssScene.add(light2);
+
+    ssScene.add(new THREE.AmbientLight(0x283044, 0.85));
+
+    const sphereGeom = new THREE.SphereGeometry(0.46, 22, 16);
+    const specs = [
+        { label: '🍎', top: '#7f1d1d', bot: '#290505', ring: '#ff4d4d', scale: 1.15 },
+        { label: 'x3', top: '#581c87', bot: '#1e0633', ring: '#ffd700', scale: 1.05 },
+        { label: 'x2', top: '#1e3a8a', bot: '#09122b', ring: '#ffd700', scale: 1.02 },
+        { label: '9',  top: '#1d113d', bot: '#090514', ring: '#ffd700', scale: 0.92 },
+        { label: '8',  top: '#166534', bot: '#052e16', ring: '#00ff88', scale: 0.88 },
+        { label: '7',  top: '#1e40af', bot: '#172554', ring: '#ffd700', scale: 0.85 },
+        { label: '5',  top: '#ca8a04', bot: '#422006', ring: '#ffd700', scale: 0.80 },
+        { label: '3',  top: '#6b21a8', bot: '#2e1065', ring: '#ffd700', scale: 0.74 },
+        { label: '1',  top: '#1d113d', bot: '#090514', ring: '#ffd700', scale: 0.68 }
+    ];
+
+    fieldOrbs = [];
+    for (let i = 0; i < 24; i++) {
+        const spec = specs[i % specs.length];
+        const tex = createBallLabelTexture(spec.label, spec.top, spec.bot, spec.ring);
+        const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.24, metalness: 0.18 });
+        const mesh = new THREE.Mesh(sphereGeom, mat);
+        mesh.scale.setScalar(spec.scale);
+        ssScene.add(mesh);
+
+        const col = i % 6;
+        const row = Math.floor(i / 6) % 4;
+
+        fieldOrbs.push({
+            mesh,
+            pos: new THREE.Vector3(((col - 2.5) * 1.4), ((1.5 - row) * 1.3), 0),
+            spreadOffset: new THREE.Vector3(((col - 2.5) * 1.75), ((1.5 - row) * 1.65), 0),
+            baseScale: spec.scale,
+            depthPhase: i * 0.65,
+            depthSpeed: 0.22 + (i % 4) * 0.04,
+            swayPhase: i * 0.7,
+            spinVel: new THREE.Vector3(1.1 + (i % 3) * 0.3, 1.5 + (i % 4) * 0.3, 0.75)
+        });
+    }
+}
+
+function updateOrbFieldScreensaver(now) {
+    if (!ssRenderer || !ssScene || !ssCamera || !isScreensaverOn) return;
+
+    const time = now * 0.001;
+    const dt = Math.min(Math.max(time - lastOrbTime, 0.001), 0.05);
+    lastOrbTime = time;
+
+    for (let i = 0; i < fieldOrbs.length; i++) {
+        const orb = fieldOrbs[i];
+        const wave = (Math.sin(time * orb.depthSpeed + orb.depthPhase) + 1) * 0.5;
+        const zDepth = -11 + wave * 17.5;
+        const scaleFactor = 0.65 + wave * 0.65;
+
+        orb.mesh.scale.setScalar(orb.baseScale * scaleFactor);
+        orb.pos.x = orb.spreadOffset.x * (0.65 + wave * 0.45) + Math.sin(time * 0.25 + orb.swayPhase) * 0.5;
+        orb.pos.y = orb.spreadOffset.y * (0.65 + wave * 0.45) + Math.cos(time * 0.22 + orb.swayPhase) * 0.4;
+        orb.pos.z = zDepth;
+
+        orb.mesh.position.copy(orb.pos);
+        orb.mesh.rotation.x += orb.spinVel.x * dt;
+        orb.mesh.rotation.y += orb.spinVel.y * dt;
+        orb.mesh.rotation.z += orb.spinVel.z * dt;
+    }
+
+    ssRenderer.render(ssScene, ssCamera);
+}
+
+function showScreensaver() {
+    if (isScreensaverOn) return;
+    isScreensaverOn = true;
+    lastOrbTime = performance.now() * 0.001;
+    document.body.classList.add('screensaver-active');
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (ssCanvas) ssCanvas.classList.add('active');
+}
+
+function hideScreensaver() {
+    if (!isScreensaverOn) return;
+    isScreensaverOn = false;
+    document.body.classList.remove('screensaver-active');
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (ssCanvas) ssCanvas.classList.remove('active');
+}
+
+function resetScreensaverIdleTimer() {
+    if (isScreensaverOn) hideScreensaver();
+    if (screensaverIdleTimer) clearTimeout(screensaverIdleTimer);
+    screensaverIdleTimer = setTimeout(() => {
+        showScreensaver();
+    }, SCREENSAVER_IDLE_MS);
+}
+
+const centerBeams = [
+    { angle: 0.0,  width: 0.20, phase: 0.0, color: '255, 255, 255' },
+    { angle: 0.63, width: 0.17, phase: 1.1, color: '255, 252, 230' },
+    { angle: 1.26, width: 0.22, phase: 2.2, color: '255, 255, 255' },
+    { angle: 1.88, width: 0.19, phase: 3.3, color: '240, 250, 255' },
+    { angle: 2.51, width: 0.21, phase: 4.4, color: '255, 255, 255' },
+    { angle: 3.14, width: 0.18, phase: 5.5, color: '255, 250, 220' },
+    { angle: 3.77, width: 0.20, phase: 0.8, color: '255, 255, 255' },
+    { angle: 4.40, width: 0.17, phase: 1.9, color: '235, 248, 255' },
+    { angle: 5.03, width: 0.22, phase: 3.0, color: '255, 255, 255' },
+    { angle: 5.65, width: 0.19, phase: 4.1, color: '255, 252, 230' }
+];
+
+function animateBackgroundAndBeams(now) {
+    const time = now * 0.001;
+    bgScenesCtx.clearRect(0, 0, bgScenesCanvas.width, bgScenesCanvas.height);
+    beamsCtx.clearRect(0, 0, beamsCanvas.width, beamsCanvas.height);
+
+    const cx = beamsCanvas.width / 2;
+    const cy = beamsCanvas.height / 2;
+    const maxR = Math.max(beamsCanvas.width, beamsCanvas.height) * 1.1;
+
+    const grad = bgScenesCtx.createRadialGradient(cx, cy, 20, cx, cy, maxR * 0.85);
+    grad.addColorStop(0, 'rgba(67, 24, 155, 0.22)');
+    grad.addColorStop(0.5, 'rgba(19, 10, 46, 0.16)');
+    grad.addColorStop(1, 'rgba(2, 1, 4, 0)');
+    bgScenesCtx.fillStyle = grad;
+    bgScenesCtx.fillRect(0, 0, bgScenesCanvas.width, bgScenesCanvas.height);
+
+    beamsCtx.globalCompositeOperation = 'lighter';
+    const rot = time * 0.11;
+
+    centerBeams.forEach((b) => {
+        const ang = b.angle + rot + Math.sin(time * 0.35 + b.phase) * 0.08;
+        const pulse = 0.72 + 0.28 * (Math.sin(time * 0.9 + b.phase) * 0.5 + 0.5);
+        const x1 = cx + Math.cos(ang - b.width) * maxR;
+        const y1 = cy + Math.sin(ang - b.width) * maxR;
+        const x2 = cx + Math.cos(ang + b.width) * maxR;
+        const y2 = cy + Math.sin(ang + b.width) * maxR;
+
+        const beamGrad = beamsCtx.createLinearGradient(cx, cy, cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
+        beamGrad.addColorStop(0.0, `rgba(${b.color}, 0.95)`);
+        beamGrad.addColorStop(0.25, `rgba(${b.color}, ${pulse * 0.75})`);
+        beamGrad.addColorStop(0.65, `rgba(${b.color}, ${pulse * 0.35})`);
+        beamGrad.addColorStop(1.0, `rgba(${b.color}, 0)`);
+
+        beamsCtx.beginPath();
+        beamsCtx.moveTo(cx, cy);
+        beamsCtx.lineTo(x1, y1);
+        beamsCtx.lineTo(x2, y2);
+        beamsCtx.closePath();
+        beamsCtx.fillStyle = beamGrad;
+        beamsCtx.fill();
+    });
+
+    beamsCtx.globalCompositeOperation = 'source-over';
+    updateOrbFieldScreensaver(now);
+    requestAnimationFrame(animateBackgroundAndBeams);
+}
+requestAnimationFrame(animateBackgroundAndBeams);
+</script>
+</body>
+</html>
