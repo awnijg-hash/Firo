@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>تحدي التفاح - واجهة القلوب 3D</title>
+<style>
+  :root {
+    --cols: 5;
+    --pink-bg-1: #ffe6f0;
+    --pink-bg-2: #ffc2d9;
+    --pink-bg-3: #ff9ec4;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+    user-select: none;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 4px;
+    min-height: 100vh;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 35%, var(--pink-bg-1) 0%, var(--pink-bg-2) 55%, var(--pink-bg-3) 100%);
+    color: #fff;
+    overflow: hidden;
+  }
+
+  #bubbles-bg-canvas,
+  #screensaver-3d-canvas,
+  #fx-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+  }
+
+  #bubbles-bg-canvas { z-index: 0; }
+  #screensaver-3d-canvas {
+    z-index: 25;
+    opacity: 0;
+    transition: opacity 0.85s ease;
+  }
+  #screensaver-3d-canvas.active {
+    opacity: 1;
+  }
+  #fx-canvas { z-index: 40; }
+
+  /* السكرين سيفر يشتغل أيضاً فوق شاشة الإعدادات */
+  body.screensaver-active .main-stage,
+  body.screensaver-active .setup-hearts-grid,
+  body.screensaver-active .bottom-ticker-bar {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.96);
+  }
+
+  #boom-flash-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at center, rgba(255, 25, 25, 0.72) 0%, rgba(220, 0, 0, 0.55) 55%, rgba(160, 0, 0, 0.78) 100%);
+  }
+
+  #boom-flash-overlay.flash-active {
+    animation: boomScreenFlash 0.9s ease-out forwards;
+  }
+
+  @keyframes boomScreenFlash {
+    0%   { opacity: 0; }
+    15%  { opacity: 1; }
+    35%  { opacity: 0.45; }
+    55%  { opacity: 0.88; }
+    100% { opacity: 0; }
+  }
+
+  /* ===== شاشة الإعداد ===== */
+  .settings-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: transparent;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 8px 30px 8px;
+    overflow: hidden;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .settings-overlay.open-drawer {
+    display: flex;
+  }
+
+  .setup-hearts-grid {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 10px;
+    padding: 6px;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+  }
+
+  .heart-setup-piece {
+    position: relative;
+    width: clamp(128px, 38vw, 162px);
+    aspect-ratio: 1 / 0.92;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transform: rotate(var(--tilt, 0deg));
+    filter: drop-shadow(0 12px 16px rgba(130, 0, 35, 0.38));
+    transition: transform 0.2s ease, filter 0.2s ease;
+    animation: setupHeartPulse 2.8s ease-in-out infinite;
+    animation-delay: var(--pulse-delay, 0s);
+  }
+
+  @keyframes setupHeartPulse {
+    0%, 100% {
+      transform: rotate(var(--tilt, 0deg)) scale(1) translateY(0);
+    }
+    50% {
+      transform: rotate(calc(var(--tilt, 0deg) * 1.18)) scale(1.065) translateY(-4px);
+    }
+  }
+
+  .heart-setup-piece.start-piece {
+    width: clamp(148px, 44vw, 184px);
+    cursor: pointer;
+  }
+
+  .heart-setup-piece.start-piece:active {
+    animation: none;
+    transform: rotate(var(--tilt, 0deg)) scale(0.93);
+  }
+
+  .setup-hearts-grid.players-3 .heart-setup-piece { width: clamp(114px, 32vw, 144px); }
+  .setup-hearts-grid.players-4 .heart-setup-piece { width: clamp(104px, 29vw, 132px); }
+  .setup-hearts-grid.players-5 .heart-setup-piece { width: clamp(92px, 25vw, 118px); }
+
+  .heart-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .heart-setup-content {
+    position: relative;
+    z-index: 2;
+    width: 78%;
+    height: 68%;
+    margin-top: -6%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    direction: ltr;
+  }
+
+  .heart-label-text {
+    font-size: clamp(24px, 6.4vw, 32px);
+    font-weight: 900;
+    color: #fff;
+    direction: rtl;
+    text-shadow: 0 2px 6px rgba(90, 0, 20, 0.55);
+  }
+
+  .heart-setup-piece select,
+  .heart-setup-piece .team-input,
+  .heart-setup-piece .start-heart-trigger {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-weight: 900;
+    text-align: center;
+    text-align-last: center;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    text-shadow: 0 2px 6px rgba(90, 0, 20, 0.6);
+  }
+
+  .heart-setup-piece select {
+    font-size: clamp(30px, 8vw, 40px);
+  }
+
+  .heart-setup-piece select option {
+    background: #8b0024;
+    color: #fff;
+  }
+
+  #setupBombPiece .heart-setup-content {
+    gap: 2px;
+  }
+
+  #setupBombPiece select {
+    width: auto;
+    min-width: 28px;
+    font-size: clamp(28px, 7.2vw, 36px);
+  }
+
+  .apple-icon {
+    font-size: clamp(24px, 6vw, 30px);
+    line-height: 1;
+  }
+
+  .team-input {
+    font-size: clamp(26px, 6.8vw, 36px);
+    user-select: text;
+    cursor: text;
+  }
+
+  .start-heart-trigger {
+    font-size: clamp(32px, 8.4vw, 42px);
+    direction: rtl;
+  }
+
+  /* ===== المسرح الرئيسي ===== */
+  .main-stage {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 820px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 4px 2px 24px 2px;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+  }
+
+  .main-stage.hidden-stage {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ===== الشريط العلوي ===== */
+  .top-hud-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    padding-top: 6px;
+  }
+
+  .bomb-hearts {
+    position: absolute;
+    left: 10px;
+    top: -4px;
+    display: flex;
+    gap: 4px;
+    z-index: 5;
+  }
+
+  .bomb-heart-icon {
+    width: 18px;
+    height: 16px;
+    filter: drop-shadow(0 2px 4px rgba(130, 0, 20, 0.55));
+    animation: miniHeartBeat 1.5s ease-in-out infinite;
+  }
+
+  @keyframes miniHeartBeat {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.14); }
+  }
+
+  .hud-heart-btn {
+    position: relative;
+    width: clamp(70px, 19vw, 88px);
+    aspect-ratio: 1 / 0.92;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    filter: drop-shadow(0 8px 10px rgba(0, 65, 35, 0.35));
+    transition: transform 0.15s ease;
+  }
+
+  .hud-heart-btn:active {
+    transform: translateY(2px) scale(0.92);
+  }
+
+  .hud-heart-sum {
+    position: relative;
+    width: clamp(102px, 27vw, 126px);
+    aspect-ratio: 1 / 0.88;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transform-origin: center center;
+    filter: drop-shadow(0 10px 12px rgba(0, 65, 35, 0.38));
+  }
+
+  .hud-heart-label {
+    position: relative;
+    z-index: 2;
+    margin-top: -10%;
+    color: #ffffff;
+    font-size: clamp(26px, 6.8vw, 34px);
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 2px 5px rgba(0, 45, 22, 0.65);
+  }
+
+  .temp-score-value {
+    position: relative;
+    z-index: 2;
+    margin-top: -10%;
+    direction: ltr;
+    color: #ffffff;
+    font-size: clamp(34px, 8.8vw, 46px);
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 2px 6px rgba(0, 45, 22, 0.65);
+  }
+
+  .score-gulp-pop {
+    animation: scoreGulpPop 0.72s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  }
+
+  @keyframes scoreGulpPop {
+    0%   { transform: scale(1); }
+    25%  { transform: scale(1.24); }
+    50%  { transform: scale(0.92); }
+    72%  { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+
+  /* ===== خانات سكور الفرق ===== */
+  .teams-row {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 4px;
+    margin-top: -14px;
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+  }
+
+  .team-double-heart-card {
+    position: relative;
+    width: clamp(180px, 48vw, 270px);
+    height: clamp(98px, 25vw, 132px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 1;
+    min-width: 0;
+    transform-origin: center center;
+    filter: drop-shadow(0 10px 14px rgba(0, 65, 35, 0.34));
+    transition: transform 0.3s ease, filter 0.3s ease;
+  }
+
+  .teams-row.count-3 .team-double-heart-card { width: 32.8%; height: clamp(86px, 22vw, 114px); }
+  .teams-row.count-4 .team-double-heart-card { width: 24.8%; height: clamp(78px, 20vw, 102px); }
+  .teams-row.count-5 .team-double-heart-card { width: 19.8%; height: clamp(70px, 18vw, 90px); }
+
+  .team-double-heart-card.active {
+    transform: scale(1.03);
+    filter:
+      drop-shadow(0 0 6px #ffd700)
+      drop-shadow(0 0 14px rgba(255, 215, 0, 0.85))
+      drop-shadow(0 10px 14px rgba(0, 65, 35, 0.32));
+  }
+
+  .team-double-heart-card.winner-glow {
+    animation: winnerCardPulse 2.4s ease-in-out infinite;
+  }
+
+  @keyframes winnerCardPulse {
+    0%, 100% {
+      transform: scale(1.03);
+      filter: drop-shadow(0 0 8px #ffd700) drop-shadow(0 0 18px rgba(255, 215, 0, 0.9));
+    }
+    50% {
+      transform: scale(1.1);
+      filter: drop-shadow(0 0 14px #ffe57f) drop-shadow(0 0 28px rgba(255, 215, 0, 1));
+    }
+  }
+
+  .team-inner-fields {
+    position: relative;
+    z-index: 2;
+    width: 96%;
+    height: 78%;
+    margin-top: -5%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    direction: rtl;
+    gap: 0;
+  }
+
+  .t-name,
+  .t-score {
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    text-align: center;
+    min-width: 0;
+    height: 100%;
+    font-weight: 900;
+    line-height: 1;
+    padding: 0;
+    margin: 0;
+    direction: ltr;
+    user-select: text;
+  }
+
+  /* زيادة سماكة وحجم اسم/حرف اللاعب بالطول مع الحفاظ على الخط المائل */
+  .t-name {
+    width: 48%;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-style: italic;
+    font-weight: 950;
+    font-synthesis-weight: none;
+    font-size: clamp(29px, 7.1vw, 45px);
+    transform: scaleY(1.22);
+    transform-origin: center bottom;
+    -webkit-text-stroke: 0.75px rgba(255, 255, 255, 0.95);
+    text-shadow:
+      0 0 1px rgba(255, 255, 255, 0.9),
+      0 2px 5px rgba(0, 40, 20, 0.75);
+    transition: opacity 0.2s ease, text-shadow 0.2s ease;
+  }
+
+  .team-double-heart-card.active:not(.winner-glow) .t-name {
+    animation: activeNameBlink 1.05s ease-in-out infinite;
+  }
+
+  @keyframes activeNameBlink {
+    0%, 100% {
+      opacity: 1;
+      color: #ffffff;
+      -webkit-text-stroke: 0.85px #fff3b0;
+      text-shadow:
+        0 0 9px #ffd700,
+        0 0 18px rgba(255, 215, 0, 0.98),
+        0 2px 5px rgba(0, 40, 20, 0.75);
+    }
+    50% {
+      opacity: 0.14;
+      color: #fff3b0;
+      -webkit-text-stroke: 0.5px rgba(255, 243, 176, 0.5);
+      text-shadow:
+        0 0 4px rgba(255, 215, 0, 0.45),
+        0 2px 5px rgba(0, 40, 20, 0.45);
+    }
+  }
+
+  .t-score {
+    width: 52%;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-style: normal;
+    font-size: clamp(36px, 8.8vw, 56px);
+    text-shadow: 0 2px 5px rgba(0, 40, 20, 0.65);
+  }
+
+  .teams-row.count-3 .t-name { font-size: clamp(23px, 5.6vw, 35px); }
+  .teams-row.count-3 .t-score { font-size: clamp(28px, 6.8vw, 42px); }
+  .teams-row.count-4 .t-name { font-size: clamp(19px, 4.6vw, 29px); }
+  .teams-row.count-4 .t-score { font-size: clamp(24px, 5.8vw, 36px); }
+  .teams-row.count-5 .t-name { font-size: clamp(16px, 3.8vw, 25px); }
+  .teams-row.count-5 .t-score { font-size: clamp(20px, 4.8vw, 30px); }
+
+  /* ===== منطقة شبكة الأرقام ===== */
+  .game-area {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 6px;
+    position: relative;
+    perspective: 1200px;
+  }
+
+  .grid-container {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    column-gap: 0px;
+    row-gap: 4px;
+    width: 100%;
+    max-width: 490px;
+    align-content: center;
+    justify-items: center;
+    overflow: visible;
+    transition: opacity 0.35s ease;
+  }
+
+  .grid-container.hidden-grid {
+    display: none;
+  }
+
+  .square {
+    container-type: inline-size;
+    aspect-ratio: 1 / 0.9;
+    width: 100%;
+    position: relative;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: heartIdleFloat 3.4s ease-in-out infinite;
+    animation-delay: var(--idle-delay, 0s);
+  }
+
+  .heart-flipper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform: scale(1.06);
+    transform-style: preserve-3d;
+    transition: transform 0.95s cubic-bezier(0.25, 0.85, 0.25, 1);
+  }
+
+  .square.open .heart-flipper {
+    transform: scale(1.06) rotateY(180deg);
+  }
+
+  .heart-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    filter: drop-shadow(0 6px 8px rgba(130, 0, 35, 0.38));
+  }
+
+  .heart-face.back {
+    transform: rotateY(180deg);
+  }
+
+  /* أرقام ملصقة وماخذة انحناء القلب ثلاثي الأبعاد */
+  .outer-num {
+    position: relative;
+    z-index: 2;
+    margin-top: -12%;
+    direction: ltr;
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 50cqw;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -1px;
+    transform-origin: center 58%;
+    transform: perspective(260px) rotateX(10deg) skewY(-2deg);
+    text-shadow:
+      0 1px 0 rgba(255, 210, 220, 0.35),
+      0 2px 4px rgba(65, 0, 14, 0.72),
+      0 0 8px rgba(110, 0, 24, 0.45);
+    white-space: nowrap;
+  }
+
+  .inner-val-text {
+    position: relative;
+    z-index: 2;
+    margin-top: -12%;
+    direction: ltr;
+    font-size: 54cqw;
+    font-weight: 900;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.95);
+    transform-origin: center 58%;
+    transform: perspective(260px) rotateX(10deg) skewY(-2deg);
+    text-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.25),
+      0 2px 5px rgba(45, 0, 10, 0.78);
+    white-space: nowrap;
+  }
+
+  .inner-val-text.is-mult {
+    font-size: 46cqw;
+    color: #d4af37;
+    transform: perspective(260px) rotateX(10deg) skewY(-2deg);
+    text-shadow:
+      0 1px 0 #8a6d0b,
+      0 2px 4px rgba(120, 90, 0, 0.42);
+  }
+
+  .inner-val-text.is-bomb {
+    font-size: 48cqw;
+    transform: perspective(260px) rotateX(10deg) skewY(-2deg);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  }
+
+  .square.open {
+    animation: heartRevealPulse 0.65s ease-out 1, heartIdleFloat 3.1s ease-in-out 0.65s infinite;
+  }
+
+  @keyframes heartRevealPulse {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.14); }
+    75%  { transform: scale(0.96); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes heartIdleFloat {
+    0%, 100% { transform: translateY(0) scale(1) rotate(0deg); }
+    50%      { transform: translateY(-3.5px) scale(1.02) rotate(1.2deg); }
+  }
+
+  .square.shatter {
+    animation: shatterAnim 0.95s cubic-bezier(0.25, 0.85, 0.35, 1) forwards !important;
+    pointer-events: none;
+  }
+
+  @keyframes shatterAnim {
+    0%   { transform: scale(1); opacity: 1; }
+    35%  { transform: scale(1.08); opacity: 0.75; }
+    100% { transform: scale(0) rotate(18deg); opacity: 0; }
+  }
+
+  /* ===== شاشة الفوز ===== */
+  .winner-big-heart-box {
+    position: relative;
+    width: min(82vw, 330px);
+    aspect-ratio: 1 / 0.92;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    filter:
+      drop-shadow(0 0 18px #ffd700)
+      drop-shadow(0 0 38px rgba(255, 215, 0, 0.75))
+      drop-shadow(0 18px 24px rgba(130, 0, 35, 0.45));
+    animation: winnerBigHeartBeat 2.2s ease-in-out infinite;
+  }
+
+  .winner-big-heart-label {
+    position: relative;
+    z-index: 5;
+    margin-top: -12%;
+    font-size: clamp(56px, 16vw, 96px);
+    font-weight: 900;
+    color: #ffffff;
+    white-space: nowrap;
+    text-shadow:
+      0 3px 0 rgba(120, 0, 30, 0.55),
+      0 6px 14px rgba(70, 0, 15, 0.6),
+      0 0 18px rgba(255, 215, 0, 0.85);
+  }
+
+  @keyframes winnerBigHeartBeat {
+    0%, 100% { transform: scale(0.96); }
+    25%      { transform: scale(1.08); }
+    50%      { transform: scale(1); }
+    75%      { transform: scale(1.05); }
+  }
+
+  /* ===== الشريط السفلي ===== */
+  .bottom-ticker-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 4px;
+    height: 22px;
+    z-index: 15;
+    pointer-events: none;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+  }
+
+  .ticker-track {
+    display: flex;
+    align-items: center;
+    gap: 44px;
+    white-space: nowrap;
+    direction: ltr;
+    will-change: transform;
+    animation: tickerRightToLeft 15s linear infinite;
+  }
+
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 900;
+    color: #8b0029;
+    text-shadow: 0 1px 4px rgba(255, 255, 255, 0.9);
+  }
+
+  @keyframes tickerRightToLeft {
+    0%   { transform: translateX(50vw); }
+    100% { transform: translateX(-100%); }
+  }
+
+  .shake {
+    animation: shakeAnim 0.8s cubic-bezier(.36,.07,.19,.97) both;
+  }
+
+  @keyframes shakeAnim {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    15%, 85% { transform: translate3d(-7px, -3px, 0); }
+    30%, 70% { transform: translate3d(8px, 4px, 0); }
+    45%, 60% { transform: translate3d(-10px, 3px, 0); }
+  }
+</style>
+</head>
+<body onclick="handleBodyClick();">
+
+<audio id="bg-music" src="music.mp3" loop preload="auto"></audio>
+<audio id="card-open-sound" src="332.wav" preload="auto"></audio>
+<audio id="hud-action-sound" src="323.mp3" preload="auto"></audio>
+
+<datalist id="namesList"></datalist>
+
+<svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <radialGradient id="heart3dRed" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#ff6b81"/>
+      <stop offset="30%" stop-color="#ff1e42"/>
+      <stop offset="72%" stop-color="#cc0029"/>
+      <stop offset="100%" stop-color="#7a0016"/>
+    </radialGradient>
+
+    <radialGradient id="heart3dGreen" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="32%" stop-color="#22c55e"/>
+      <stop offset="72%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#052e16"/>
+    </radialGradient>
+
+    <radialGradient id="heart3d-bg-red" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#9b111e"/>
+      <stop offset="40%" stop-color="#5c000d"/>
+      <stop offset="100%" stop-color="#260004"/>
+    </radialGradient>
+
+    <radialGradient id="heart3d-bg-green" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="35%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#045d3f"/>
+    </radialGradient>
+    <radialGradient id="heart3d-bg-blue" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="35%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0c3a6e"/>
+    </radialGradient>
+    <radialGradient id="heart3d-bg-yellow" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="35%" stop-color="#eab308"/>
+      <stop offset="100%" stop-color="#854d0e"/>
+    </radialGradient>
+    <radialGradient id="heart3d-bg-purple" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#d8b4fe"/>
+      <stop offset="35%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#4c1d95"/>
+    </radialGradient>
+
+    <radialGradient id="heart3d-bg-mult" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#f8f5f0"/>
+      <stop offset="100%" stop-color="#dcd5c9"/>
+    </radialGradient>
+
+    <radialGradient id="heart3d-bg-bomb" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#4a4a4a"/>
+      <stop offset="38%" stop-color="#181818"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </radialGradient>
+
+    <radialGradient id="heartSpecGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.72)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+  </defs>
+</svg>
+
+<canvas id="bubbles-bg-canvas"></canvas>
+<canvas id="screensaver-3d-canvas"></canvas>
+<canvas id="fx-canvas"></canvas>
+<div id="boom-flash-overlay"></div>
+
+<!-- شاشة الإعداد -->
+<div class="settings-overlay open-drawer" id="settingsModal" onclick="handleBodyClick();">
+  <div class="setup-hearts-grid" id="setupScatterContainer" onclick="event.stopPropagation(); resetScreensaverIdleTimer();">
+    <div class="heart-setup-piece" id="setupCountLabelPiece" style="--tilt: -4deg; --pulse-delay: 0s;"></div>
+
+    <div class="heart-setup-piece" id="setupCountSelectPiece" style="--tilt: 4deg; --pulse-delay: -0.5s;">
+      <div class="heart-setup-content">
+        <select id="teamCountSel" onchange="generateInputs()">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="teamArea" style="display: contents;"></div>
+
+    <div class="heart-setup-piece" id="setupGridPiece" style="--tilt: 3deg; --pulse-delay: -1.1s;">
+      <div class="heart-setup-content">
+        <select id="gridSizeSel" onchange="onGridSizeChange()">
+          <option value="25">25</option>
+          <option value="40" selected>40</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="heart-setup-piece" id="setupBombPiece" style="--tilt: -3deg; --pulse-delay: -1.7s;">
+      <div class="heart-setup-content">
+        <select id="bombCountSel">
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+        <span class="apple-icon">🍎</span>
+      </div>
+    </div>
+
+    <div class="heart-setup-piece start-piece" id="setupStartPiece" style="--tilt: 0deg; --pulse-delay: -2.2s;">
+      <div class="heart-setup-content">
+        <button type="button" onclick="startNewGame()" class="start-heart-trigger">ابدأ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- المسرح الرئيسي -->
+<div class="main-stage hidden-stage" id="mainStage">
+  <div class="top-hud-row" id="p1">
+    <div class="bomb-hearts" id="bombBallsContainer"></div>
+
+    <div class="hud-heart-btn" id="btnHudEin" onclick="event.stopPropagation(); openSettings();">
+      <span class="hud-heart-label">ع</span>
+    </div>
+
+    <div class="hud-heart-btn" id="btnHudSeen" onclick="event.stopPropagation(); nextTurn();">
+      <span class="hud-heart-label">س</span>
+    </div>
+
+    <div class="hud-heart-btn" id="btnHudTa" onclick="event.stopPropagation(); undoSquare();">
+      <span class="hud-heart-label">ت</span>
+    </div>
+
+    <div class="hud-heart-sum" id="currentSum">
+      <span class="temp-score-value">0</span>
+    </div>
+  </div>
+
+  <div class="teams-row" id="teamsList"></div>
+
+  <div class="game-area" id="p2">
+    <div class="grid-container" id="gameGrid"></div>
+  </div>
+</div>
+
+<div class="bottom-ticker-bar" aria-hidden="true">
+  <div class="ticker-track">
+    <span class="ticker-item">❤ أهلاً وسهلاً بكم في تحدي القلوب ❤</span>
+    <span class="ticker-item">❤ أهلاً وسهلاً بكم في تحدي القلوب ❤</span>
+    <span class="ticker-item">❤ أهلاً وسهلاً بكم في تحدي القلوب ❤</span>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+  const HEART_PATH = "M 50 92 C 50 92 8 64 8 34 C 8 16 22 6 36 6 C 44 6 48 11 50 18 C 52 11 56 6 64 6 C 78 6 92 16 92 34 C 92 64 50 92 50 92 Z";
+
+  function buildSingleHeartSVG(fillId) {
+    return `
+      <svg class="heart-svg" viewBox="0 0 100 96" preserveAspectRatio="xMidYMid meet">
+        <path d="${HEART_PATH}" fill="url(#${fillId})" stroke="rgba(255,255,255,0.4)" stroke-width="1.2"/>
+        <ellipse cx="30" cy="24" rx="11" ry="6.5" transform="rotate(-28 30 24)" fill="url(#heartSpecGlow)"/>
+        <ellipse cx="69" cy="22" rx="6" ry="3.5" transform="rotate(24 69 22)" fill="rgba(255,255,255,0.4)"/>
+      </svg>
+    `;
+  }
+
+  function buildDoubleMergedHeartsSVG() {
+    return `
+      <svg class="heart-svg" viewBox="0 0 176 96" preserveAspectRatio="none">
+        <g transform="translate(0, 2) scale(1, 0.96)">
+          <path d="${HEART_PATH}" fill="url(#heart3dGreen)" stroke="rgba(200,255,220,0.55)" stroke-width="1.2"/>
+          <ellipse cx="30" cy="24" rx="10" ry="6" transform="rotate(-28 30 24)" fill="url(#heartSpecGlow)"/>
+        </g>
+        <g transform="translate(76, 2) scale(1, 0.96)">
+          <path d="${HEART_PATH}" fill="url(#heart3dGreen)" stroke="rgba(200,255,220,0.55)" stroke-width="1.2"/>
+          <ellipse cx="30" cy="24" rx="10" ry="6" transform="rotate(-28 30 24)" fill="url(#heartSpecGlow)"/>
+        </g>
+      </svg>
+    `;
+  }
+
+  function buildMiniBombHeartSVG() {
+    return `
+      <svg class="bomb-heart-icon" viewBox="0 0 100 96">
+        <path d="${HEART_PATH}" fill="url(#heart3dRed)" stroke="#fff" stroke-width="3"/>
+      </svg>
+    `;
+  }
+
+  const fullStandardNumericPool = [];
+  const colorsList = ['bg-red', 'bg-green', 'bg-blue', 'bg-yellow', 'bg-purple'];
+  for (let val = 9; val >= 1; val--) {
+    colorsList.forEach(col => fullStandardNumericPool.push({ t: 'n', v: val, c: col }));
+  }
+
+  let currentTurnHistory = [];
+  let teams = [], currentTeamIdx = 0, turnPicks = [], isProcessing = false, audioCtx, ballsCount = 2;
+  let musicStarted = false;
+  let prevTempScore = 0;
+  let roundFinishedWaitingClick = false;
+  let roundWinnerIdx = null;
+  let totalBombsInGrid = 2;
+
+  let isScreensaverOn = false;
+  let screensaverIdleTimer = null;
+  const SCREENSAVER_IDLE_MS = 30000;
+
+  function ensureAudioReady() {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) audioCtx = new AudioContextClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+
+  function handleBodyClick() {
+    ensureAudioReady();
+    startBgMusic();
+    tryFS();
+    resetScreensaverIdleTimer();
+    if (roundFinishedWaitingClick) dismissRoundWinnerAndStartNext();
+  }
+
+  function startBgMusic() {
+    if (musicStarted) return;
+    const bgMusic = document.getElementById('bg-music');
+    if (bgMusic) {
+      bgMusic.volume = 0.25;
+      bgMusic.play().then(() => { musicStarted = true; }).catch(() => {});
+    }
+  }
+
+  function playOpenTileSound() {
+    ensureAudioReady();
+    const openAudio = document.getElementById('card-open-sound');
+    if (openAudio) {
+      openAudio.currentTime = 0;
+      openAudio.volume = 0.85;
+      openAudio.play().catch(() => {});
+    }
+  }
+
+  function playHudActionSound() {
+    ensureAudioReady();
+    const hudAudio = document.getElementById('hud-action-sound');
+    if (hudAudio) {
+      hudAudio.currentTime = 0;
+      hudAudio.volume = 0.9;
+      hudAudio.play().catch(() => {});
+    }
+  }
+
+  function triggerGulpAnimation(el) {
+    if (!el) return;
+    el.classList.remove('score-gulp-pop');
+    void el.offsetWidth;
+    el.classList.add('score-gulp-pop');
+  }
+
+  function triggerActiveTeamScoreGulp() {
+    triggerGulpAnimation(document.getElementById(`box-${currentTeamIdx}`));
+  }
+
+  function saveNamesToStorage() {
+    const names = teams.map(t => t.name).filter(n => n && n.trim() !== '');
+    let savedNames = JSON.parse(localStorage.getItem('savedNames') || '[]');
+    names.forEach(name => { if (!savedNames.includes(name)) savedNames.push(name); });
+    localStorage.setItem('savedNames', JSON.stringify(savedNames));
+    updateDataList();
+  }
+
+  function updateDataList() {
+    const savedNames = JSON.parse(localStorage.getItem('savedNames') || '[]');
+    const list = document.getElementById('namesList');
+    if (list) list.innerHTML = savedNames.map(n => `<option value="${n}">`).join('');
+  }
+
+  function decorateStaticHearts() {
+    const setupIds = ['setupCountLabelPiece', 'setupCountSelectPiece', 'setupGridPiece', 'setupBombPiece', 'setupStartPiece'];
+    setupIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.querySelector('.heart-svg')) {
+        el.insertAdjacentHTML('afterbegin', buildSingleHeartSVG('heart3dRed'));
+        if (id === 'setupCountLabelPiece') {
+          el.insertAdjacentHTML('beforeend', `<div class="heart-setup-content"><span class="heart-label-text">العدد</span></div>`);
+        }
+      }
+    });
+
+    ['btnHudEin', 'btnHudSeen', 'btnHudTa', 'currentSum'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.querySelector('.heart-svg')) {
+        el.insertAdjacentHTML('afterbegin', buildSingleHeartSVG('heart3dGreen'));
+      }
+    });
+  }
+
+  function bindActivityListeners() {
+    const events = ['mousemove', 'pointermove', 'mousedown', 'pointerdown', 'touchstart', 'touchmove', 'keydown', 'wheel'];
+    events.forEach(ev => window.addEventListener(ev, resetScreensaverIdleTimer, { passive: true }));
+  }
+
+  window.onload = function () {
+    updateDataList();
+    onGridSizeChange();
+    decorateStaticHearts();
+    generateInputs();
+    initHeartScreensaver();
+    bindActivityListeners();
+    resetScreensaverIdleTimer();
+  };
+
+  function onGridSizeChange() {
+    const gridSize = document.getElementById('gridSizeSel').value;
+    const bombSel = document.getElementById('bombCountSel');
+    if (gridSize === "25") bombSel.value = "1";
+    else if (gridSize === "40") bombSel.value = "2";
+    else if (gridSize === "50") bombSel.value = "3";
+  }
+
+  function calculateCurrentTurnTotal() {
+    let total = 0;
+    turnPicks.forEach(p => {
+      if (p.t === 'n') total += p.v;
+      else if (p.t === 'x' && total > 0) total *= p.v;
+    });
+    return total;
+  }
+
+  function updateSum() {
+    const total = calculateCurrentTurnTotal();
+    const sumDisplay = document.getElementById('currentSum');
+    if (sumDisplay) {
+      const valEl = sumDisplay.querySelector('.temp-score-value');
+      if (valEl) valEl.innerText = total;
+      if (total !== prevTempScore) {
+        triggerGulpAnimation(sumDisplay);
+        prevTempScore = total;
+      }
+    }
+  }
+
+  function generateInputs() {
+    const count = Math.min(5, parseInt(document.getElementById('teamCountSel').value, 10) || 2);
+    const container = document.getElementById('setupScatterContainer');
+    if (container) container.className = `setup-hearts-grid players-${count}`;
+
+    const area = document.getElementById('teamArea');
+    area.innerHTML = '';
+    const tilts = ['-5deg', '4deg', '-3deg', '5deg', '-4deg'];
+
+    for (let i = 1; i <= count; i++) {
+      const box = document.createElement('div');
+      box.className = 'heart-setup-piece';
+      box.style.setProperty('--tilt', tilts[(i - 1) % tilts.length]);
+      box.style.setProperty('--pulse-delay', `${-((i * 0.45) % 2.8).toFixed(2)}s`);
+      box.innerHTML = buildSingleHeartSVG('heart3dRed');
+
+      const content = document.createElement('div');
+      content.className = 'heart-setup-content';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = `t${i}`;
+      input.className = 'team-input';
+      input.setAttribute('list', 'namesList');
+      input.onclick = function (e) { e.stopPropagation(); resetScreensaverIdleTimer(); this.select(); };
+
+      content.appendChild(input);
+      box.appendChild(content);
+      area.appendChild(box);
+    }
+  }
+
+  function tryFS() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  }
+
+  function clearCompletedBoardState() {
+    roundFinishedWaitingClick = false;
+    roundWinnerIdx = null;
+    const grid = document.getElementById('gameGrid');
+    if (grid) grid.classList.remove('hidden-grid');
+    const winEl = document.getElementById('winnerBigHeartBox');
+    if (winEl) winEl.remove();
+  }
+
+  function startNewGame() {
+    startBgMusic();
+    clearCompletedBoardState();
+    const grid = document.getElementById('gameGrid');
+    grid.innerHTML = '';
+    grid.style.display = 'none';
+    grid.offsetHeight;
+    grid.style.display = 'grid';
+
+    currentTurnHistory = [];
+    turnPicks = [];
+    prevTempScore = 0;
+    isProcessing = false;
+    currentTeamIdx = 0;
+    ballsCount = parseInt(document.getElementById('bombCountSel').value) || 2;
+    totalBombsInGrid = ballsCount;
+
+    const names = [];
+    const teamCount = Math.min(5, parseInt(document.getElementById('teamCountSel').value, 10) || 2);
+    for (let i = 1; i <= teamCount; i++) {
+      names.push(document.getElementById(`t${i}`) ? document.getElementById(`t${i}`).value : "");
+    }
+    teams = names.map((name, i) => ({ id: i, score: 0, name }));
+
+    const ballsContainer = document.getElementById('bombBallsContainer');
+    ballsContainer.innerHTML = '';
+    for (let i = 1; i <= ballsCount; i++) {
+      const wrap = document.createElement('div');
+      wrap.id = 'ball' + i;
+      wrap.innerHTML = buildMiniBombHeartSVG();
+      ballsContainer.appendChild(wrap);
+    }
+
+    setupGrid(parseInt(document.getElementById('gridSizeSel').value) || 40, ballsCount);
+
+    document.getElementById('settingsModal').classList.remove('open-drawer');
+    document.getElementById('mainStage').classList.remove('hidden-stage');
+    saveNamesToStorage();
+    renderTeams();
+    updateSum();
+    resetScreensaverIdleTimer();
+  }
+
+  function renderTeams() {
+    const container = document.getElementById('teamsList');
+    container.className = `teams-row count-${teams.length}`;
+    container.innerHTML = teams.map((t, i) => {
+      const isActive = (roundWinnerIdx !== null) ? (i === roundWinnerIdx) : (i === currentTeamIdx);
+      const winnerClass = (roundWinnerIdx !== null && i === roundWinnerIdx) ? 'winner-glow' : '';
+      return `
+        <div class="team-double-heart-card ${isActive ? 'active' : ''} ${winnerClass}" id="box-${i}">
+          ${buildDoubleMergedHeartsSVG()}
+          <div class="team-inner-fields">
+            <input class="t-name" maxlength="4" value="${t.name}" onchange="teams[${i}].name = this.value; saveNamesToStorage(); if (roundFinishedWaitingClick && roundWinnerIdx === ${i}) updateWinnerDisplayText();">
+            <input class="t-score" value="${t.score}" onchange="teams[${i}].score = parseInt(this.value) || 0; triggerGulpAnimation(this.closest('.team-double-heart-card'));">
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function getWinnerText(team) {
+    if (!team) return '❤';
+    const raw = (team.name || '').trim();
+    if (!raw) return '❤';
+    const chars = Array.from(raw);
+    return chars.length <= 4 ? raw : chars.slice(0, 2).join('');
+  }
+
+  function updateWinnerDisplayText() {
+    const el = document.getElementById('winnerBigHeartLabel');
+    if (el && roundWinnerIdx !== null && teams[roundWinnerIdx]) {
+      el.textContent = getWinnerText(teams[roundWinnerIdx]);
+    }
+  }
+
+  function checkBoardCompletionForWinner() {
+    if (roundFinishedWaitingClick) return true;
+    const allSquares = Array.from(document.querySelectorAll('#gameGrid .square'));
+    if (allSquares.length === 0) return false;
+    const unopenedNonBombs = allSquares.filter(sq =>
+      !sq.classList.contains('open') && !sq.classList.contains('shatter') && sq.dataset.type !== 'b'
+    );
+    if (unopenedNonBombs.length === 0) {
+      setTimeout(() => announceRoundWinner(), 400);
+      return true;
+    }
+    return false;
+  }
+
+  function announceRoundWinner() {
+    if (roundFinishedWaitingClick) return;
+    const pendingTurnPoints = calculateCurrentTurnTotal();
+    if (pendingTurnPoints > 0 && teams[currentTeamIdx]) {
+      teams[currentTeamIdx].score += pendingTurnPoints;
+    }
+    turnPicks = [];
+    prevTempScore = 0;
+    updateSum();
+
+    let highestScore = -Infinity, winnerIndex = 0;
+    teams.forEach((t, idx) => {
+      if (t.score > highestScore) {
+        highestScore = t.score;
+        winnerIndex = idx;
+      }
+    });
+
+    roundWinnerIdx = winnerIndex;
+    roundFinishedWaitingClick = true;
+    isProcessing = false;
+    renderTeams();
+
+    const gridEl = document.getElementById('gameGrid');
+    const areaEl = document.getElementById('p2');
+    if (gridEl) gridEl.classList.add('hidden-grid');
+    if (areaEl) {
+      let existing = document.getElementById('winnerBigHeartBox');
+      if (existing) existing.remove();
+      const box = document.createElement('div');
+      box.id = 'winnerBigHeartBox';
+      box.className = 'winner-big-heart-box';
+      box.innerHTML = `
+        ${buildSingleHeartSVG('heart3dRed')}
+        <span class="winner-big-heart-label" id="winnerBigHeartLabel"></span>
+      `;
+      areaEl.appendChild(box);
+      updateWinnerDisplayText();
+      spawnWinnerBurst();
+    }
+  }
+
+  function dismissRoundWinnerAndStartNext() {
+    if (!roundFinishedWaitingClick) return;
+    playHudActionSound();
+    clearCompletedBoardState();
+    renderTeams();
+    startNewGame();
+  }
+
+  function setupGrid(total, bombs) {
+    const grid = document.getElementById('gameGrid');
+    grid.innerHTML = '';
+    isProcessing = false;
+    turnPicks = [];
+    currentTurnHistory = [];
+
+    const cols = 5;
+    const rows = Math.ceil(total / cols);
+    document.documentElement.style.setProperty('--cols', cols);
+
+    let specialItems = [];
+    for (let i = 0; i < bombs; i++) specialItems.push({ t: 'b', v: 0, c: 'bg-bomb' });
+    for (let i = 0; i < 3; i++) specialItems.push({ t: 'x', v: 2, c: 'bg-mult' });
+    for (let i = 0; i < (total > 25 ? 2 : 1); i++) specialItems.push({ t: 'x', v: 3, c: 'bg-mult' });
+
+    let availablePool = [...fullStandardNumericPool];
+    shuffleArray(availablePool);
+
+    let selectedNumerics = [];
+    while (selectedNumerics.length < (total - specialItems.length)) {
+      if (availablePool.length === 0) {
+        availablePool = [...fullStandardNumericPool];
+        shuffleArray(availablePool);
+      }
+      selectedNumerics.push(availablePool.pop());
+    }
+
+    let allItems = [...selectedNumerics, ...specialItems];
+    shuffleArray(allItems);
+
+    let gridMatrix = Array(rows).fill(null).map(() => Array(cols).fill(null));
+    allItems.forEach(item => {
+      let placed = false, attempts = 0;
+      while (!placed && attempts < 100) {
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (gridMatrix[r][c] === null) {
+          let hasNeighborConflict = false;
+          if (item.t === 'n') {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                  const n = gridMatrix[nr][nc];
+                  if (n && n.t === 'n' && (n.c === item.c || n.v === item.v)) hasNeighborConflict = true;
+                }
+              }
+            }
+          }
+          if (!hasNeighborConflict || attempts > 50) {
+            gridMatrix[r][c] = item;
+            placed = true;
+          }
+        }
+        attempts++;
+      }
+    });
+
+    let pool = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (r * cols + c >= total) break;
+        pool.push(gridMatrix[r][c] || availablePool.pop() || { t: 'n', v: 1, c: 'bg-red' });
+      }
+    }
+
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+
+    pool.forEach((d, i) => {
+      const sq = document.createElement('div');
+      sq.className = 'square';
+      sq.id = 'sq-' + i;
+      sq.dataset.type = d.t;
+      sq.style.setProperty('--idle-delay', `${-((i % 10) * 0.34).toFixed(2)}s`);
+
+      const extraClass = (d.t === 'b') ? ' is-bomb' : (d.t === 'x' ? ' is-mult' : '');
+      const displayVal = (d.t === 'b') ? '🍎' : (d.t === 'x' ? d.v + 'X' : d.v);
+      const backFillId = (d.t === 'b')
+        ? 'heart3d-bg-bomb'
+        : (d.t === 'x' ? 'heart3d-bg-mult' : 'heart3d-' + d.c);
+
+      sq.innerHTML = `
+        <div class="heart-flipper">
+          <div class="heart-face front">
+            ${buildSingleHeartSVG('heart3dRed')}
+            <span class="outer-num">${i + 1}</span>
+          </div>
+          <div class="heart-face back">
+            ${buildSingleHeartSVG(backFillId)}
+            <span class="inner-val-text${extraClass}">${displayVal}</span>
+          </div>
+        </div>
+      `;
+
+      sq.onclick = (e) => {
+        e.stopPropagation();
+        if (isProcessing || roundFinishedWaitingClick || sq.classList.contains('open') || sq.classList.contains('shatter')) return;
+        playOpenTileSound();
+        sq.classList.add('open');
+        currentTurnHistory.push({ id: sq.id, data: d, teamIdx: currentTeamIdx, scoreBefore: teams[currentTeamIdx].score });
+
+        if (d.t === 'b') {
+          isProcessing = true;
+          setTimeout(() => triggerExplosion(), 650);
+        } else if (turnPicks.some(p => (p.c === d.c && p.t === 'n' && d.t === 'n') || (p.v === d.v && p.t === 'n' && d.t === 'n'))) {
+          isProcessing = true;
+          turnPicks = [];
+          setTimeout(() => {
+            resetTurn(false);
+            checkBoardCompletionForWinner();
+          }, 1150);
+        } else {
+          turnPicks.push(d);
+          updateSum();
+          checkBoardCompletionForWinner();
+        }
+      };
+      grid.appendChild(sq);
+    });
+  }
+
+  function undoSquare() {
+    playHudActionSound();
+    if (roundFinishedWaitingClick || currentTurnHistory.length === 0) return;
+    const lastMove = currentTurnHistory.pop();
+    const sq = document.getElementById(lastMove.id);
+    if (sq) {
+      sq.classList.remove('open', 'shatter');
+      sq.style.opacity = '1';
+    }
+    teams[lastMove.teamIdx].score = lastMove.scoreBefore;
+    currentTeamIdx = lastMove.teamIdx;
+    if (turnPicks.length > 0) turnPicks.pop();
+    updateSum();
+    renderTeams();
+    triggerActiveTeamScoreGulp();
+  }
+
+  function resetTurn(flyToPlayer = false) {
+    const openSquares = Array.from(document.querySelectorAll('.square.open'));
+    const targetCard = document.getElementById(`box-${currentTeamIdx}`);
+
+    if (flyToPlayer && targetCard) {
+      const tr = targetCard.getBoundingClientRect();
+      const tx = tr.left + tr.width / 2;
+      const ty = tr.top + tr.height / 2;
+      openSquares.forEach((el, idx) => {
+        const er = el.getBoundingClientRect();
+        spawnFlyingHearts(er.left + er.width / 2, er.top + er.height / 2, tx, ty, 8, idx * 0.06);
+      });
+    } else {
+      openSquares.forEach(el => {
+        const er = el.getBoundingClientRect();
+        spawnScatterHearts(er.left + er.width / 2, er.top + er.height / 2, 7);
+      });
+    }
+
+    openSquares.forEach(el => {
+      el.classList.add('shatter');
+      el.classList.remove('open');
+    });
+
+    turnPicks = [];
+    prevTempScore = 0;
+    currentTeamIdx = (currentTeamIdx + 1) % teams.length;
+    updateSum();
+
+    setTimeout(() => {
+      isProcessing = false;
+      renderTeams();
+      checkBoardCompletionForWinner();
+    }, flyToPlayer ? 1350 : 1050);
+  }
+
+  function triggerExplosion() {
+    if (ballsCount > 0) {
+      const targetBall = document.getElementById('ball' + ballsCount);
+      if (targetBall) targetBall.style.display = 'none';
+      ballsCount--;
+    }
+    playExplosionSound();
+
+    document.body.classList.remove('shake');
+    void document.body.offsetWidth;
+    document.body.classList.add('shake');
+
+    const flashEl = document.getElementById('boom-flash-overlay');
+    if (flashEl) {
+      flashEl.classList.remove('flash-active');
+      void flashEl.offsetWidth;
+      flashEl.classList.add('flash-active');
+    }
+
+    setTimeout(() => {
+      teams[currentTeamIdx].score = 0;
+      turnPicks = [];
+      prevTempScore = 0;
+      updateSum();
+      document.body.classList.remove('shake');
+      if (flashEl) flashEl.classList.remove('flash-active');
+      resetTurn(false);
+    }, 950);
+  }
+
+  function playExplosionSound() {
+    ensureAudioReady();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const duration = 0.7;
+
+    const osc = audioCtx.createOscillator();
+    const oscGain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + duration);
+    oscGain.gain.setValueAtTime(0.9, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+    osc.connect(oscGain);
+    oscGain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+
+    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) output[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.35);
+
+    const noiseSource = audioCtx.createBufferSource();
+    noiseSource.buffer = noiseBuffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + duration);
+
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.setValueAtTime(0.95, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+    noiseSource.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(audioCtx.destination);
+    noiseSource.start(now);
+    noiseSource.stop(now + duration);
+  }
+
+  function openSettings() {
+    playHudActionSound();
+    clearCompletedBoardState();
+    document.getElementById('mainStage').classList.add('hidden-stage');
+    document.getElementById('settingsModal').classList.add('open-drawer');
+    resetScreensaverIdleTimer();
+  }
+
+  function shuffleArray(array) {
+    const randomBuffer = new Uint32Array(1);
+    for (let i = array.length - 1; i > 0; i--) {
+      window.crypto.getRandomValues(randomBuffer);
+      const j = Math.floor((randomBuffer[0] / (0xffffffff + 1)) * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+
+  function nextTurn() {
+    playHudActionSound();
+    if (isProcessing || roundFinishedWaitingClick || turnPicks.length === 0) return;
+
+    const totalScore = calculateCurrentTurnTotal();
+    teams[currentTeamIdx].score += totalScore;
+    renderTeams();
+    triggerActiveTeamScoreGulp();
+    triggerGulpAnimation(document.getElementById('currentSum'));
+
+    isProcessing = true;
+    resetTurn(true);
+  }
+
+  /* ===== شاشة التوقف: قلوب 3D تروح وتيجي بحروف عربية فقط ===== */
+  let ssRenderer = null, ssScene = null, ssCamera = null, ssHeartGeom = null;
+  let fieldHearts = [];
+  let lastHeartTime = 0;
+
+  function createInflatedBadgeTexture(labelText, theme) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+
+    const grad = ctx.createRadialGradient(95, 85, 16, 128, 128, 118);
+    if (theme === 'green') {
+      grad.addColorStop(0, '#dcfce7');
+      grad.addColorStop(0.45, '#22c55e');
+      grad.addColorStop(1, '#14532d');
+    } else if (theme === 'mult') {
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.55, '#fef3c7');
+      grad.addColorStop(1, '#d4af37');
+    } else {
+      grad.addColorStop(0, '#ffe4e6');
+      grad.addColorStop(0.45, '#ff1e42');
+      grad.addColorStop(1, '#7a0016');
+    }
+
+    ctx.beginPath();
+    ctx.arc(128, 128, 108, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+
+    ctx.fillStyle = theme === 'mult' ? '#9a6b00' : '#ffffff';
+    ctx.font = '900 96px Segoe UI, Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 10;
+    ctx.fillText(String(labelText), 128, 134);
+
+    return new THREE.CanvasTexture(c);
+  }
+
+  function initHeartScreensaver() {
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (!ssCanvas || typeof THREE === 'undefined') return;
+
+    ssRenderer = new THREE.WebGLRenderer({ canvas: ssCanvas, alpha: true, antialias: true });
+    ssRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    ssRenderer.setSize(window.innerWidth, window.innerHeight);
+
+    ssScene = new THREE.Scene();
+    ssCamera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 120);
+    ssCamera.position.set(0, 0, 14);
+
+    ssScene.add(new THREE.AmbientLight(0xffd6e7, 1.1));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(4, 6, 10);
+    ssScene.add(keyLight);
+    const rimLight = new THREE.PointLight(0xff4d88, 2.6, 50);
+    rimLight.position.set(-4, -3, -6);
+    ssScene.add(rimLight);
+
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.42);
+    shape.bezierCurveTo(-0.55, 0.05, -0.62, 0.52, -0.26, 0.62);
+    shape.bezierCurveTo(-0.08, 0.66, 0, 0.48, 0, 0.36);
+    shape.bezierCurveTo(0, 0.48, 0.08, 0.66, 0.26, 0.62);
+    shape.bezierCurveTo(0.62, 0.52, 0.55, 0.05, 0, -0.42);
+
+    ssHeartGeom = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.28,
+      bevelEnabled: true,
+      bevelSegments: 5,
+      steps: 1,
+      bevelSize: 0.08,
+      bevelThickness: 0.08
+    });
+    ssHeartGeom.center();
+
+    const specs = [
+      { label: 'أ', theme: 'green', scale: 1.12 },
+      { label: 'ب', theme: 'green', scale: 1.12 },
+      { label: 'ت', theme: 'green', scale: 1.12 },
+      { label: 'ث', theme: 'mult',  scale: 1.08 },
+      { label: 'ج', theme: 'red',   scale: 1.08 },
+      { label: 'ح', theme: 'mult',  scale: 1.06 },
+      { label: 'خ', theme: 'red',   scale: 1.04 },
+      { label: 'د', theme: 'green', scale: 1.02 },
+      { label: 'ذ', theme: 'red',   scale: 1.00 },
+      { label: 'ر', theme: 'mult',  scale: 0.98 },
+      { label: 'ز', theme: 'red',   scale: 0.96 },
+      { label: 'س', theme: 'green', scale: 1.02 },
+      { label: 'ش', theme: 'red',   scale: 0.98 },
+      { label: 'ص', theme: 'mult',  scale: 0.96 },
+      { label: 'ض', theme: 'red',   scale: 0.95 },
+      { label: 'ط', theme: 'green', scale: 0.98 },
+      { label: 'ظ', theme: 'red',   scale: 0.95 },
+      { label: 'ع', theme: 'green', scale: 1.04 },
+      { label: 'غ', theme: 'mult',  scale: 0.96 },
+      { label: 'ف', theme: 'red',   scale: 0.98 }
+    ];
+
+    fieldHearts = specs.map((spec, i) => {
+      const group = new THREE.Group();
+      const heartMat = new THREE.MeshStandardMaterial({
+        color: spec.theme === 'green' ? 0x22c55e : (spec.theme === 'mult' ? 0xfff3c4 : 0xe11d48),
+        roughness: 0.22,
+        metalness: 0.18
+      });
+      const heartMesh = new THREE.Mesh(ssHeartGeom, heartMat);
+      group.add(heartMesh);
+
+      const badgeTex = createInflatedBadgeTexture(spec.label, spec.theme);
+      const badgeMat = new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true });
+      const badgeMesh = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), badgeMat);
+      badgeMesh.position.set(0, 0.04, 0.25);
+      group.add(badgeMesh);
+
+      ssScene.add(group);
+      const col = i % 5;
+      const row = Math.floor(i / 5) % 4;
+
+      return {
+        group,
+        badgeMesh,
+        spreadOffset: new THREE.Vector3((col - 2) * 1.85, (1.5 - row) * 1.65, 0),
+        baseScale: spec.scale,
+        depthPhase: i * 0.65,
+        depthSpeed: 0.12 + (i % 4) * 0.025,
+        swayPhase: i * 0.7,
+        spinVel: new THREE.Vector3(0.28 + (i % 3) * 0.08, 0.55 + (i % 4) * 0.1, 0.18)
+      };
+    });
+  }
+
+  function updateHeartScreensaver(now) {
+    if (!ssRenderer || !ssScene || !ssCamera || !isScreensaverOn) return;
+    const time = now * 0.001;
+    const dt = Math.min(Math.max(time - lastHeartTime, 0.001), 0.05);
+    lastHeartTime = time;
+
+    for (let i = 0; i < fieldHearts.length; i++) {
+      const h = fieldHearts[i];
+      const wave = (Math.sin(time * h.depthSpeed + h.depthPhase) + 1) * 0.5;
+      const zDepth = -11.5 + wave * 19.5;
+      const scaleFactor = 0.62 + wave * 0.78;
+      const balloonInflate = 1 + 0.09 * Math.sin(time * 2.2 + h.depthPhase);
+
+      h.group.scale.setScalar(h.baseScale * scaleFactor);
+      h.group.position.set(
+        h.spreadOffset.x * (0.62 + wave * 0.48) + Math.sin(time * 0.16 + h.swayPhase) * 0.45,
+        h.spreadOffset.y * (0.62 + wave * 0.48) + Math.cos(time * 0.14 + h.swayPhase) * 0.35,
+        zDepth
+      );
+      h.group.rotation.y += h.spinVel.y * dt;
+      h.group.rotation.x = Math.sin(time * 0.5 + h.swayPhase) * 0.22;
+      h.badgeMesh.scale.setScalar(balloonInflate);
+    }
+
+    ssRenderer.render(ssScene, ssCamera);
+  }
+
+  function showScreensaver() {
+    if (isScreensaverOn) return;
+    isScreensaverOn = true;
+    lastHeartTime = performance.now() * 0.001;
+    document.body.classList.add('screensaver-active');
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (ssCanvas) ssCanvas.classList.add('active');
+  }
+
+  function hideScreensaver() {
+    if (!isScreensaverOn) return;
+    isScreensaverOn = false;
+    document.body.classList.remove('screensaver-active');
+    const ssCanvas = document.getElementById('screensaver-3d-canvas');
+    if (ssCanvas) ssCanvas.classList.remove('active');
+  }
+
+  function resetScreensaverIdleTimer() {
+    if (isScreensaverOn) hideScreensaver();
+    if (screensaverIdleTimer) clearTimeout(screensaverIdleTimer);
+    screensaverIdleTimer = setTimeout(() => { showScreensaver(); }, SCREENSAVER_IDLE_MS);
+  }
+
+  /* ===== خلفية قلوب فقاعات الصابون والمؤثرات ===== */
+  const bgCanvas = document.getElementById('bubbles-bg-canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  const fxCanvas = document.getElementById('fx-canvas');
+  const fxCtx = fxCanvas.getContext('2d');
+
+  function resizeCanvases() {
+    bgCanvas.width = fxCanvas.width = window.innerWidth;
+    bgCanvas.height = fxCanvas.height = window.innerHeight;
+    if (ssRenderer && ssCamera) {
+      ssCamera.aspect = window.innerWidth / window.innerHeight;
+      ssCamera.updateProjectionMatrix();
+      ssRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
+  window.addEventListener('resize', resizeCanvases);
+  resizeCanvases();
+
+  function drawHeartPath(ctx, x, y, size) {
+    ctx.beginPath();
+    const topCurveHeight = size * 0.3;
+    ctx.moveTo(x, y + topCurveHeight);
+    ctx.bezierCurveTo(x, y, x - size / 2, y, x - size / 2, y + topCurveHeight);
+    ctx.bezierCurveTo(x - size / 2, y + (size + topCurveHeight) / 2, x, y + (size + topCurveHeight) / 1.45, x, y + size);
+    ctx.bezierCurveTo(x, y + (size + topCurveHeight) / 1.45, x + size / 2, y + (size + topCurveHeight) / 2, x + size / 2, y + topCurveHeight);
+    ctx.bezierCurveTo(x + size / 2, y, x, y, x, y + topCurveHeight);
+    ctx.closePath();
+  }
+
+  const soapHearts = Array.from({ length: 28 }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    size: 18 + Math.random() * 48,
+    speedY: 0.25 + Math.random() * 0.6,
+    swayAmp: 0.3 + Math.random() * 0.85,
+    swayFreq: 0.0008 + Math.random() * 0.0012,
+    phase: Math.random() * Math.PI * 2,
+    alpha: 0.22 + Math.random() * 0.32
+  }));
+
+  let fxParticles = [];
+
+  function spawnFlyingHearts(sx, sy, tx, ty, count, baseDelay = 0) {
+    for (let i = 0; i < count; i++) {
+      fxParticles.push({
+        type: 'fly',
+        x: sx + (Math.random() - 0.5) * 18,
+        y: sy + (Math.random() - 0.5) * 18,
+        sx: sx + (Math.random() - 0.5) * 14,
+        sy: sy + (Math.random() - 0.5) * 14,
+        tx, ty,
+        delay: baseDelay + i * 0.045,
+        t: 0,
+        duration: 0.95 + Math.random() * 0.35,
+        size: 13 + Math.random() * 9,
+        arc: (Math.random() - 0.5) * 130,
+        color: i % 2 === 0 ? '#ff1744' : '#ff4081'
+      });
+    }
+  }
+
+  function spawnScatterHearts(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.2 + Math.random() * 2.8;
+      fxParticles.push({
+        type: 'scatter',
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 1.1,
+        life: 1.2,
+        size: 11 + Math.random() * 9,
+        color: '#e11d48'
+      });
+    }
+  }
+
+  function spawnWinnerBurst() {
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    for (let i = 0; i < 42; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 2 + Math.random() * 5.5;
+      fxParticles.push({
+        type: 'scatter',
+        x: cx, y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 2,
+        life: 1.7,
+        size: 12 + Math.random() * 18,
+        color: ['#ff0044', '#ff4d88', '#ffd700', '#ffffff'][i % 4]
+      });
+    }
+  }
+
+  let lastTime = performance.now();
+  function animateAll(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+    soapHearts.forEach(h => {
+      h.y -= h.speedY;
+      h.x += Math.sin(now * h.swayFreq + h.phase) * h.swayAmp;
+      if (h.y + h.size < -20) {
+        h.y = bgCanvas.height + 20;
+        h.x = Math.random() * bgCanvas.width;
+      }
+
+      bgCtx.save();
+      drawHeartPath(bgCtx, h.x, h.y, h.size);
+      const grad = bgCtx.createRadialGradient(
+        h.x - h.size * 0.16, h.y + h.size * 0.25, h.size * 0.05,
+        h.x, h.y + h.size * 0.5, h.size * 0.6
+      );
+      grad.addColorStop(0, `rgba(255, 255, 255, ${h.alpha + 0.25})`);
+      grad.addColorStop(0.55, `rgba(255, 160, 200, ${h.alpha * 0.7})`);
+      grad.addColorStop(1, `rgba(255, 80, 145, ${h.alpha * 0.9})`);
+      bgCtx.fillStyle = grad;
+      bgCtx.fill();
+      bgCtx.lineWidth = 1.4;
+      bgCtx.strokeStyle = `rgba(255, 255, 255, ${h.alpha + 0.25})`;
+      bgCtx.stroke();
+      bgCtx.restore();
+    });
+
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const p = fxParticles[i];
+      if (p.type === 'fly') {
+        if (p.delay > 0) {
+          p.delay -= dt;
+          continue;
+        }
+        p.t += dt / p.duration;
+        if (p.t >= 1) {
+          fxParticles.splice(i, 1);
+          continue;
+        }
+        const ease = p.t < 0.5
+          ? 2 * p.t * p.t
+          : 1 - Math.pow(-2 * p.t + 2, 2) / 2;
+
+        p.x = p.sx + (p.tx - p.sx) * ease + Math.sin(p.t * Math.PI) * p.arc;
+        p.y = p.sy + (p.ty - p.sy) * ease - Math.sin(p.t * Math.PI) * 42;
+
+        fxCtx.save();
+        fxCtx.globalAlpha = 1 - Math.pow(p.t, 2.2) * 0.45;
+        drawHeartPath(fxCtx, p.x, p.y, p.size * (1 - p.t * 0.28));
+        fxCtx.fillStyle = p.color;
+        fxCtx.fill();
+        fxCtx.restore();
+      } else {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.1;
+        p.life -= dt * 0.85;
+        if (p.life <= 0) {
+          fxParticles.splice(i, 1);
+          continue;
+        }
+        fxCtx.save();
+        fxCtx.globalAlpha = Math.max(0, p.life);
+        drawHeartPath(fxCtx, p.x, p.y, p.size);
+        fxCtx.fillStyle = p.color;
+        fxCtx.fill();
+        fxCtx.restore();
+      }
+    }
+
+    requestAnimationFrame(animateAll);
+    try { updateHeartScreensaver(now); } catch (e) {}
+  }
+  requestAnimationFrame(animateAll);
+</script>
+</body>
+</html>
