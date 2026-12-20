@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>تحدي القلوب - المفتاح والأرقام</title>
+<style>
+  :root {
+    --pink-bg-1: #ffe6f0;
+    --pink-bg-2: #ffc2d9;
+    --pink-bg-3: #ff9ec4;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+    box-sizing: border-box;
+    font-family: 'Arial Black', 'Segoe UI', Tahoma, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 4px;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: radial-gradient(circle at 50% 35%, var(--pink-bg-1) 0%, var(--pink-bg-2) 55%, var(--pink-bg-3) 100%);
+    color: #fff;
+    overflow: hidden;
+    touch-action: none;
+    position: relative;
+  }
+
+  #bubbles-bg-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .heart-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  /* القائمة الرئيسية */
+  .main-menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px 18px;
+    padding: 16px;
+    background: radial-gradient(circle at 50% 35%, var(--pink-bg-1) 0%, var(--pink-bg-2) 55%, var(--pink-bg-3) 100%);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .main-menu-overlay.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.95);
+  }
+
+  .menu-heart-btn {
+    position: relative;
+    width: clamp(165px, 44vw, 235px);
+    aspect-ratio: 1 / 0.92;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    animation: menuHeartPulse 2.8s ease-in-out infinite;
+    transition: transform 0.15s ease;
+  }
+
+  .menu-heart-btn:nth-child(2) { animation-delay: -0.7s; }
+  .menu-heart-btn:nth-child(3) { animation-delay: -1.4s; }
+  .menu-heart-btn:nth-child(4) { animation-delay: -2.1s; }
+  .menu-heart-btn:active { transform: scale(0.92); }
+
+  .menu-heart-label {
+    position: relative;
+    z-index: 2;
+    margin-top: -10%;
+    font-size: clamp(28px, 7.6vw, 42px);
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 3px 8px rgba(70, 0, 15, 0.75);
+  }
+
+  @keyframes menuHeartPulse {
+    0%, 100% { transform: scale(1) translateY(0); }
+    50%      { transform: scale(1.05) translateY(-3px); }
+  }
+
+  /* حاوية اللعبة */
+  .game-viewport {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 820px;
+    height: 100%;
+    gap: 4px;
+  }
+
+  .top-panel-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .player-column {
+    position: relative;
+    flex: 1;
+    height: clamp(114px, 27vw, 154px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.2s ease, filter 0.2s ease;
+  }
+
+  .player-column:active { transform: scale(0.95); }
+
+  .player-inner {
+    position: relative;
+    z-index: 2;
+    margin-top: -7%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .player-label {
+    font-size: clamp(16px, 4.4vw, 24px);
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  }
+
+  .sum-text {
+    font-size: clamp(36px, 9.5vw, 56px);
+    font-weight: 900;
+    color: #ffffff;
+    direction: ltr;
+    text-shadow: 0 3px 8px rgba(0, 0, 0, 0.72);
+  }
+
+  /* القلب الذي عليه الدور: ذهبي + نبض */
+  .player-column.active-turn {
+    animation: activeTurnPulse 0.9s ease-in-out infinite;
+    z-index: 6;
+  }
+
+  .player-column.active-turn .heart-svg {
+    filter: drop-shadow(0 0 12px #ffd700) drop-shadow(0 0 22px rgba(255, 200, 0, 0.85));
+  }
+
+  @keyframes activeTurnPulse {
+    0%, 100% { transform: scale(1.03); }
+    50%      { transform: scale(1.12); }
+  }
+
+  .flash-glow .heart-svg {
+    filter: drop-shadow(0 0 16px #ffffff) brightness(1.22);
+  }
+
+  /* الفائز: يطير ويتوهج */
+  .winner-glow-fly {
+    animation: winnerFlyGlow 0.75s ease-in-out infinite alternate !important;
+    z-index: 12 !important;
+  }
+
+  .winner-glow-fly .heart-svg {
+    filter:
+      drop-shadow(0 0 16px #fff275)
+      drop-shadow(0 0 32px #ff1744)
+      drop-shadow(0 0 48px #ffd700);
+  }
+
+  .winner-glow-fly .player-label,
+  .winner-glow-fly .sum-text {
+    color: #fff8b0;
+    text-shadow: 0 0 12px #ff002b, 0 0 22px #ffd700;
+  }
+
+  @keyframes winnerFlyGlow {
+    0%   { transform: translateY(0px) scale(1.08); }
+    100% { transform: translateY(-14px) scale(1.2); }
+  }
+
+  /* شبكة القلوب 4x8 مكبّرة */
+  .small-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    gap: 2px 3px;
+    width: 100%;
+    max-width: 600px;
+    flex: 1;
+    min-height: 0;
+    perspective: 1000px;
+  }
+
+  .flip-card {
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+  }
+
+  .flip-card.flipped { transform: rotateY(180deg); }
+
+  .front,
+  .back {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    transform: scale(1.09);
+  }
+
+  .front.hidden-number { opacity: 0; transition: opacity 0.3s ease; }
+
+  .back { transform: scale(1.09) rotateY(180deg); }
+
+  .front-num {
+    position: relative;
+    z-index: 2;
+    margin-top: -11%;
+    font-size: clamp(24px, 6.6vw, 40px);
+    font-weight: 900;
+    color: #fff;
+    -webkit-text-stroke: 1px rgba(90, 0, 15, 0.55);
+    text-shadow: 0 2px 5px rgba(70, 0, 15, 0.85);
+  }
+
+  .val-text {
+    position: relative;
+    z-index: 2;
+    margin-top: -11%;
+    font-size: clamp(22px, 6.1vw, 36px);
+    font-weight: 900;
+    color: #fff;
+    -webkit-text-stroke: 0.9px rgba(0, 40, 20, 0.6);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  }
+
+  .key-content-box {
+    position: relative;
+    z-index: 2;
+    margin-top: -11%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 0.92;
+  }
+
+  .key-icon { font-size: clamp(18px, 4.8vw, 28px); }
+  .key-text {
+    font-size: clamp(17px, 4.5vw, 28px);
+    font-weight: 950;
+    color: #ffe259;
+    text-shadow: 0 0 8px rgba(255, 215, 0, 0.95), 0 2px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .glowing-gold .heart-svg {
+    animation: superPulse 0.5s infinite alternate;
+  }
+
+  @keyframes superPulse {
+    0%   { filter: drop-shadow(0 0 6px gold); }
+    100% { filter: drop-shadow(0 0 22px #fff) drop-shadow(0 0 34px gold); }
+  }
+
+  .row-glow-effect .heart-svg {
+    filter: drop-shadow(0 0 14px #00ffcc) brightness(1.18);
+  }
+
+  .vortex-mix-anim {
+    animation: realisticVortex 2.0s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  }
+
+  @keyframes realisticVortex {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); z-index: 1; }
+    25%  { transform: translate(var(--dx), var(--dy)) scale(0.28) rotate(360deg); z-index: 100; }
+    50%  { transform: translate(var(--dx), var(--dy)) scale(0.22) rotate(720deg); z-index: 100; }
+    75%  { transform: translate(var(--dx), var(--dy)) scale(0.25) rotate(900deg); z-index: 100; }
+    100% { transform: translate(0, 0) scale(1) rotate(1080deg); z-index: 1; }
+  }
+</style>
+</head>
+<body onclick="makeFullScreen()">
+
+<svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <radialGradient id="heart3dRed" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#ff6b81"/>
+      <stop offset="35%" stop-color="#ff1e42"/>
+      <stop offset="100%" stop-color="#7a0016"/>
+    </radialGradient>
+    <radialGradient id="heart3dGreen" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="35%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#052e16"/>
+    </radialGradient>
+    <radialGradient id="heart3dGold" cx="32%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#fff8b0"/>
+      <stop offset="38%" stop-color="#ffd500"/>
+      <stop offset="100%" stop-color="#9a5b00"/>
+    </radialGradient>
+  </defs>
+</svg>
+
+<canvas id="bubbles-bg-canvas"></canvas>
+
+<div id="mainMenu" class="main-menu-overlay">
+  <div class="menu-heart-btn" onclick="event.stopPropagation(); playSound('click'); selectGameMode('key')">
+    <span class="menu-heart-label">المفتاح</span>
+  </div>
+  <div class="menu-heart-btn" onclick="event.stopPropagation(); playSound('click'); selectGameMode(3)">
+    <span class="menu-heart-label">الأرقام</span>
+  </div>
+  <div class="menu-heart-btn" onclick="event.stopPropagation(); playSound('click'); selectGameMode(4)">
+    <span class="menu-heart-label">أربع أرقام</span>
+  </div>
+  <div class="menu-heart-btn" onclick="event.stopPropagation(); playSound('click'); selectGameMode(5)">
+    <span class="menu-heart-label">خمس أرقام</span>
+  </div>
+</div>
+
+<div class="game-viewport" id="gameViewport">
+  <div class="top-panel-wrapper">
+    <div class="player-column active-turn" id="rect1">
+      <div class="player-inner">
+        <div id="label1" class="player-label">اللاعب الأول</div>
+        <div id="box1" class="sum-text">0</div>
+      </div>
+    </div>
+
+    <div class="player-column" id="rect2" onclick="event.stopPropagation(); playSound('click'); triggerVortexMix()">
+      <div class="player-inner">
+        <div id="label2" class="player-label">اللاعب الثاني</div>
+        <div id="box2" class="sum-text">0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="small-grid" id="grid"></div>
+</div>
+
+<script>
+  const HEART_PATH = "M 50 92 C 50 92 8 64 8 34 C 8 16 22 6 36 6 C 44 6 48 11 50 18 C 52 11 56 6 64 6 C 78 6 92 16 92 34 C 92 64 50 92 50 92 Z";
+
+  function heartSVG(fillId) {
+    return `<svg class="heart-svg" viewBox="0 0 100 96" preserveAspectRatio="xMidYMid meet"><path d="${HEART_PATH}" fill="url(#${fillId})" stroke="rgba(255,255,255,0.42)" stroke-width="1.2"/></svg>`;
+  }
+
+  function setScoreHeartColor(rectId, fillId) {
+    const rect = document.getElementById(rectId);
+    if (!rect) return;
+    const oldSvg = rect.querySelector('.heart-svg');
+    if (oldSvg) oldSvg.remove();
+    rect.insertAdjacentHTML('afterbegin', heartSVG(fillId));
+  }
+
+  function decorateMenuHearts() {
+    document.querySelectorAll('.menu-heart-btn').forEach(btn => {
+      if (!btn.querySelector('.heart-svg')) btn.insertAdjacentHTML('afterbegin', heartSVG('heart3dRed'));
+    });
+    setScoreHeartColor('rect1', 'heart3dGold');
+    setScoreHeartColor('rect2', 'heart3dGreen');
+  }
+
+  let keyMode = false, isKeyFound = false, revealed = false, freeMode = false;
+  let mode = 3;
+  let openOrder = [];
+  let items = [];
+  let gameStarted = false;
+
+  /* ===== نفس نظام المؤثرات الصوتية الأصلي ===== */
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playModernChime(valNum) {
+    try {
+      initAudio();
+      let now = audioCtx.currentTime;
+      let pentatonic = [349.23, 392.00, 440.00, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50];
+      let index = Math.floor(((valNum - 350) / (1000 - 350)) * (pentatonic.length - 1));
+      if (index < 0) index = 0;
+      if (index >= pentatonic.length) index = pentatonic.length - 1;
+
+      let freq = pentatonic[index];
+      let chord = [freq, freq * 1.25, freq * 1.5];
+
+      chord.forEach((f, i) => {
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now + (i * 0.03));
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.35, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + (i * 0.03));
+        osc.stop(now + 0.45);
+      });
+    } catch (e) {}
+  }
+
+  function playShuffleSound() {
+    try {
+      initAudio();
+      let now = audioCtx.currentTime;
+      let bufferSize = audioCtx.sampleRate * 2.0;
+      let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      let output = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+
+      let whiteNoise = audioCtx.createBufferSource();
+      whiteNoise.buffer = buffer;
+
+      let filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(800, now);
+      filter.frequency.linearRampToValueAtTime(1400, now + 1.0);
+      filter.frequency.linearRampToValueAtTime(600, now + 2.0);
+      filter.Q.value = 3;
+
+      let gainNode = audioCtx.createGain();
+      gainNode.gain.setValueAtTime(0.01, now);
+      gainNode.gain.linearRampToValueAtTime(0.35, now + 0.3);
+      gainNode.gain.linearRampToValueAtTime(0.25, now + 1.5);
+      gainNode.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+
+      whiteNoise.connect(filter);
+      filter.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      whiteNoise.start(now);
+      whiteNoise.stop(now + 2.0);
+    } catch (e) {}
+  }
+
+  function playSound(type, param = 0) {
+    try {
+      initAudio();
+      if (type === 'click') {
+        let now = audioCtx.currentTime;
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, now);
+        osc.frequency.exponentialRampToValueAtTime(850, now + 0.06);
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      } else if (type === 'gentle-reveal') {
+        let valNum = parseInt(param);
+        if (isNaN(valNum)) valNum = 500;
+        playModernChime(valNum);
+      } else if (type === 'finish-sound') {
+        let now = audioCtx.currentTime;
+        let notes = [440, 554.37, 659.25, 880];
+        notes.forEach((freq, idx) => {
+          let osc = audioCtx.createOscillator();
+          let gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + (idx * 0.08));
+          gain.gain.setValueAtTime(0, now + (idx * 0.08));
+          gain.gain.linearRampToValueAtTime(0.4, now + (idx * 0.08) + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + (idx * 0.08) + 0.35);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + (idx * 0.08));
+          osc.stop(now + (idx * 0.08) + 0.35);
+        });
+      } else if (type === 'ta-da') {
+        let now = audioCtx.currentTime;
+        let keyArpeggio = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+        keyArpeggio.forEach((freq, idx) => {
+          let osc = audioCtx.createOscillator();
+          let gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + (idx * 0.09));
+          gain.gain.setValueAtTime(0, now + (idx * 0.09));
+          gain.gain.linearRampToValueAtTime(0.45, now + (idx * 0.09) + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + (idx * 0.09) + 0.5);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + (idx * 0.09));
+          osc.stop(now + (idx * 0.09) + 0.5);
+        });
+      }
+    } catch (e) {}
+  }
+
+  let baseItems = [
+    '1000',
+    950, 950,
+    900, 900,
+    850, 850, 850,
+    800, 800, 800,
+    750, 750, 750,
+    700, 700, 700,
+    650, 650, 650,
+    600, 600, 600,
+    550, 550, 550,
+    500, 500, 500,
+    350, 350, 350
+  ];
+
+  function shuffleArray(array) {
+    let arr = [...array];
+    for (let round = 0; round < 5; round++) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        let j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+    return arr;
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    items = shuffleArray(baseItems);
+    for (let i = 0; i < 32; i++) {
+      let val = items[i];
+      let isKey = (val == 1000);
+      grid.innerHTML += `
+        <div class="flip-card" data-index="${i}" onclick="event.stopPropagation(); handleCardClick(${i})">
+          <div class="front" id="front-${i}">${heartSVG('heart3dRed')}<span class="front-num">${i + 1}</span></div>
+          <div class="back ${isKey ? 'glowing-gold' : ''}">
+            ${heartSVG(isKey ? 'heart3dGold' : 'heart3dGreen')}
+            ${isKey
+              ? '<div class="key-content-box"><div class="key-icon">🔑</div><div class="key-text">1000</div></div>'
+              : '<div class="val-text">' + val + '</div>'}
+          </div>
+        </div>`;
+    }
+  }
+
+  function selectGameMode(selectedMode) {
+    gameStarted = true;
+    if (selectedMode === 'key') {
+      keyMode = true;
+      isKeyFound = false;
+      freeMode = false;
+    } else {
+      keyMode = false;
+      mode = selectedMode;
+      freeMode = false;
+    }
+    document.getElementById('mainMenu').classList.add('hidden');
+    resetAndShuffle();
+  }
+
+  function triggerVortexMix() {
+    gameStarted = false;
+    const cards = document.querySelectorAll('.flip-card');
+    const fronts = document.querySelectorAll('.front');
+
+    fronts.forEach(front => front.classList.add('hidden-number'));
+    playShuffleSound();
+
+    cards.forEach(card => {
+      const rect = card.getBoundingClientRect();
+      const parentRect = card.parentElement.getBoundingClientRect();
+      const dx = (parentRect.width / 2) - (rect.left - parentRect.left + rect.width / 2);
+      const dy = (parentRect.height / 2) - (rect.top - parentRect.top + rect.height / 2);
+      card.style.setProperty('--dx', `${dx}px`);
+      card.style.setProperty('--dy', `${dy}px`);
+      card.classList.add('vortex-mix-anim');
+    });
+
+    setTimeout(() => resetAndShuffle(), 1000);
+
+    setTimeout(() => {
+      cards.forEach(card => {
+        card.classList.remove('vortex-mix-anim');
+        card.style.removeProperty('--dx');
+        card.style.removeProperty('--dy');
+      });
+      setTimeout(() => {
+        document.querySelectorAll('.front').forEach(front => front.classList.remove('hidden-number'));
+        document.getElementById('mainMenu').classList.remove('hidden');
+      }, 100);
+    }, 2000);
+  }
+
+  function handleCardClick(index) {
+    if (!gameStarted) return;
+
+    const cards = document.querySelectorAll('.flip-card');
+    const el = cards[index];
+    let val = items[index];
+
+    if (keyMode) {
+      if (isKeyFound) return;
+
+      let rowIndex = Math.floor(index / 4);
+      let startIndex = rowIndex * 4;
+      let rowContainsKeys = false;
+
+      for (let i = 0; i < 4; i++) {
+        let targetCard = cards[startIndex + i];
+        if (targetCard && targetCard.querySelector('.back').innerHTML.includes('1000')) {
+          rowContainsKeys = true;
+        }
+      }
+
+      for (let i = 0; i < 4; i++) {
+        let targetCard = cards[startIndex + i];
+        if (targetCard && !targetCard.classList.contains('flipped')) {
+          let cardVal = items[startIndex + i];
+          let isKeyItem = (cardVal == 1000);
+          setTimeout(() => {
+            targetCard.classList.add('flipped');
+            if (isKeyItem) isKeyFound = true;
+            else playSound('gentle-reveal', cardVal);
+          }, i * 180);
+        }
+      }
+
+      if (rowContainsKeys) {
+        for (let i = 0; i < 4; i++) {
+          let targetCard = cards[startIndex + i];
+          if (targetCard) targetCard.querySelector('.back').classList.add('row-glow-effect');
+        }
+        setTimeout(() => playSound('ta-da'), 300);
+      }
+      return;
+    }
+
+    if (el.classList.contains('flipped')) {
+      let orderIdx = openOrder.findIndex(item => item.index === index);
+      if (orderIdx !== -1) {
+        openOrder.splice(orderIdx, 1);
+        el.classList.remove('flipped');
+        updateSums();
+        playSound('click');
+      }
+    } else {
+      el.classList.add('flipped');
+      playSound('gentle-reveal', val);
+
+      if (!freeMode && !revealed) {
+        let totalRequired = mode * 2;
+        let currentIndexCount = openOrder.length;
+
+        openOrder.push({ index, val });
+        updateSums();
+
+        let activeRectId = (currentIndexCount < mode) ? 'rect1' : 'rect2';
+        let activeRect = document.getElementById(activeRectId);
+        activeRect.classList.remove('flash-glow');
+        void activeRect.offsetWidth;
+        activeRect.classList.add('flash-glow');
+
+        if (openOrder.length === totalRequired) {
+          setTimeout(() => playSound('finish-sound'), 500);
+        }
+      }
+    }
+  }
+
+  function updateSums() {
+    const rect1 = document.getElementById('rect1');
+    const rect2 = document.getElementById('rect2');
+
+    if (keyMode) {
+      document.getElementById('box1').innerText = 0;
+      document.getElementById('box2').innerText = 0;
+      rect1.classList.remove('winner-glow-fly', 'active-turn');
+      rect2.classList.remove('winner-glow-fly', 'active-turn');
+      rect1.classList.add('active-turn');
+      setScoreHeartColor('rect1', 'heart3dGold');
+      setScoreHeartColor('rect2', 'heart3dGreen');
+      return;
+    }
+
+    let s1 = 0, s2 = 0;
+    openOrder.forEach((item, index) => {
+      let val = parseInt(item.val);
+      if (index < mode) s1 += val;
+      else if (index < mode * 2) s2 += val;
+    });
+
+    document.getElementById('box1').innerText = s1;
+    document.getElementById('box2').innerText = s2;
+
+    rect1.classList.remove('winner-glow-fly', 'active-turn');
+    rect2.classList.remove('winner-glow-fly', 'active-turn');
+
+    const totalRequired = mode * 2;
+    if (openOrder.length >= totalRequired) {
+      if (s1 > s2) {
+        rect1.classList.add('winner-glow-fly');
+        setScoreHeartColor('rect1', 'heart3dGold');
+        setScoreHeartColor('rect2', 'heart3dGreen');
+      } else if (s2 > s1) {
+        rect2.classList.add('winner-glow-fly');
+        setScoreHeartColor('rect2', 'heart3dGold');
+        setScoreHeartColor('rect1', 'heart3dGreen');
+      } else {
+        setScoreHeartColor('rect1', 'heart3dGreen');
+        setScoreHeartColor('rect2', 'heart3dGreen');
+      }
+      return;
+    }
+
+    const p1Turn = openOrder.length < mode;
+    if (p1Turn) {
+      rect1.classList.add('active-turn');
+      setScoreHeartColor('rect1', 'heart3dGold');
+      setScoreHeartColor('rect2', 'heart3dGreen');
+    } else {
+      rect2.classList.add('active-turn');
+      setScoreHeartColor('rect2', 'heart3dGold');
+      setScoreHeartColor('rect1', 'heart3dGreen');
+    }
+  }
+
+  function clearSums() {
+    document.getElementById('box1').innerText = 0;
+    document.getElementById('box2').innerText = 0;
+    const rect1 = document.getElementById('rect1');
+    const rect2 = document.getElementById('rect2');
+    rect1.classList.remove('winner-glow-fly', 'flash-glow', 'active-turn');
+    rect2.classList.remove('winner-glow-fly', 'flash-glow', 'active-turn');
+    rect1.classList.add('active-turn');
+    setScoreHeartColor('rect1', 'heart3dGold');
+    setScoreHeartColor('rect2', 'heart3dGreen');
+    openOrder = [];
+  }
+
+  function resetAndShuffle() {
+    revealed = false;
+    isKeyFound = false;
+    document.querySelectorAll('.flip-card').forEach(card => {
+      card.classList.remove('flipped');
+      let cardBack = card.querySelector('.back');
+      if (cardBack) cardBack.classList.remove('row-glow-effect');
+    });
+    clearSums();
+    renderGrid();
+  }
+
+  function makeFullScreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(err => {});
+    }
+  }
+
+  const bgCanvas = document.getElementById('bubbles-bg-canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  function resizeBg() {
+    bgCanvas.width = window.innerWidth;
+    bgCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeBg);
+  resizeBg();
+
+  const soapHearts = Array.from({ length: 10 }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    size: 18 + Math.random() * 34,
+    speedY: 0.3 + Math.random() * 0.5,
+    phase: Math.random() * Math.PI * 2
+  }));
+
+  function drawHeartPath(ctx, x, y, size) {
+    const top = size * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(x, y + top);
+    ctx.bezierCurveTo(x, y, x - size / 2, y, x - size / 2, y + top);
+    ctx.bezierCurveTo(x - size / 2, y + (size + top) / 2, x, y + (size + top) / 1.45, x, y + size);
+    ctx.bezierCurveTo(x, y + (size + top) / 1.45, x + size / 2, y + (size + top) / 2, x + size / 2, y + top);
+    ctx.bezierCurveTo(x + size / 2, y, x, y, x, y + top);
+    ctx.closePath();
+  }
+
+  function animateBg(now) {
+    bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+    bgCtx.fillStyle = 'rgba(255, 165, 205, 0.28)';
+    bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    bgCtx.lineWidth = 1.2;
+    soapHearts.forEach(h => {
+      h.y -= h.speedY;
+      h.x += Math.sin(now * 0.001 + h.phase) * 0.45;
+      if (h.y + h.size < -20) {
+        h.y = bgCanvas.height + 20;
+        h.x = Math.random() * bgCanvas.width;
+      }
+      drawHeartPath(bgCtx, h.x, h.y, h.size);
+      bgCtx.fill();
+      bgCtx.stroke();
+    });
+    requestAnimationFrame(animateBg);
+  }
+
+  decorateMenuHearts();
+  renderGrid();
+  requestAnimationFrame(animateBg);
+</script>
+</body>
+</html>
